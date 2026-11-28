@@ -11,6 +11,9 @@ from typing import Optional, Dict, Any, List
 from enum import Enum
 
 
+SUPERADMIN_EMAIL = "muhammadhamadasghar@gmail.com"
+
+
 class Role(str, Enum):
     STUDENT = "student"
     INSTRUCTOR = "instructor"
@@ -28,6 +31,8 @@ class Permission(str, Enum):
     TRACES_VIEW = "traces:view"
     LEARNER_VIEW_OWN = "learner:view_own"
     LEARNER_VIEW_ALL = "learner:view_all"
+    USER_MANAGEMENT = "user:management"
+    USER_ROLE_UPDATE = "user:role_update"
 
 
 ROLE_PERMISSIONS: Dict[Role, List[Permission]] = {
@@ -59,6 +64,8 @@ ROLE_PERMISSIONS: Dict[Role, List[Permission]] = {
         Permission.TRACES_VIEW,
         Permission.LEARNER_VIEW_OWN,
         Permission.LEARNER_VIEW_ALL,
+        Permission.USER_MANAGEMENT,
+        Permission.USER_ROLE_UPDATE,
     ],
 }
 
@@ -106,3 +113,15 @@ class AccessPolicy:
     def can_view_traces(cls, user_role: str) -> bool:
         """Only researchers and admins can inspect system LLM audit traces."""
         return cls.has_permission(user_role, Permission.TRACES_VIEW)
+
+    @classmethod
+    def can_manage_users(cls, user_role: str) -> bool:
+        """Only administrators may manage users and role assignments."""
+        return cls.has_permission(user_role, Permission.USER_MANAGEMENT)
+
+    @classmethod
+    def is_superadmin(cls, email: Optional[str]) -> bool:
+        """Check if an email belongs to the sole system Superadmin."""
+        if not email:
+            return False
+        return email.strip().lower() == SUPERADMIN_EMAIL.lower()

@@ -320,13 +320,43 @@ class AppService:
         """Return dict of current authenticated user, or None."""
         if not self.session.is_authenticated or not self.session.user_id:
             return None
+        email = (self.session.email or "").strip().lower()
+        role = "admin" if email == "muhammadhamadasghar@gmail.com" else (self.session.role or "student")
         return {
             "id": self.session.user_id,
             "full_name": self.session.full_name,
             "email": self.session.email,
             "study_arm": self.session.study_arm,
-            "role": self.session.role,
+            "role": role,
         }
+
+    def get_all_users(self) -> List[Dict[str, Any]]:
+        """Return list of all registered users (Admin only)."""
+        user = self.get_current_user()
+        if not user or user.get("role") != "admin":
+            return []
+        conn = self.get_connection()
+        try:
+            repo = UserRepository(conn)
+            return repo.get_all_users()
+        finally:
+            self._close_conn_if_needed(conn)
+
+    def update_user_role(self, target_user_id: int, new_role: str) -> Tuple[bool, str]:
+        """Update role for a user (Admin only)."""
+        user = self.get_current_user()
+        if not user or user.get("role") != "admin":
+            return False, "Unauthorized: Only System Superadmin can modify user roles."
+
+        conn = self.get_connection()
+        try:
+            repo = UserRepository(conn)
+            ok = repo.update_role(target_user_id, new_role)
+            if ok:
+                return True, f"User role successfully updated to {new_role.title()}."
+            return False, "Failed to update role. Superadmin cannot be modified and only student/instructor roles are permitted."
+        finally:
+            self._close_conn_if_needed(conn)
 
     # -------------------------------------------------------------------------
     # Dataset Management

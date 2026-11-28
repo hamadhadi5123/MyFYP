@@ -23,13 +23,14 @@ class UserRepository:
         Insert a new user record. Returns the generated user ID.
         Raises sqlite3.IntegrityError if email already exists.
         """
+        assigned_role = "admin" if email.strip().lower() == "muhammadhamadasghar@gmail.com" else "student"
         query = """
-            INSERT INTO users (full_name, email, password_hash, password_salt, is_active)
-            VALUES (?, ?, ?, ?, ?)
+            INSERT INTO users (full_name, email, password_hash, password_salt, is_active, role)
+            VALUES (?, ?, ?, ?, ?, ?)
         """
         with self.conn:
             cursor = self.conn.cursor()
-            cursor.execute(query, (full_name.strip(), email.strip().lower(), password_hash, password_salt, is_active))
+            cursor.execute(query, (full_name.strip(), email.strip().lower(), password_hash, password_salt, is_active, assigned_role))
             return cursor.lastrowid
 
     def get_by_email(self, email: str) -> Optional[Dict[str, Any]]:
@@ -91,4 +92,37 @@ class UserRepository:
         with self.conn:
             cursor = self.conn.cursor()
             cursor.execute(query, (password_hash, password_salt, email.strip().lower()))
+            return cursor.rowcount > 0
+
+    def get_all_users(self):
+        """Retrieve all registered users ordered by ID."""
+        query = "SELECT id, full_name, email, role, study_arm, is_active, created_at FROM users ORDER BY id ASC"
+        cursor = self.conn.cursor()
+        cursor.execute(query)
+        rows = cursor.fetchall()
+        return [dict(r) for r in rows]
+
+    def update_role(self, user_id: int, new_role: str) -> bool:
+        """Update role for user with security constraint on superadmin."""
+        target = self.get_by_id(user_id)
+        if not target:
+            return False
+
+        target_email = target.get("email", "").strip().lower()
+        # Superadmin can never be modified
+        if target_email == "muhammadhamadasghar@gmail.com":
+            return False
+
+        # Only student, instructor, or researcher allowed
+        if new_role.lower() not in ("student", "instructor", "researcher"):
+            return False
+
+        query = """
+            UPDATE users
+            SET role = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+        """
+        with self.conn:
+            cursor = self.conn.cursor()
+            cursor.execute(query, (new_role.lower(), user_id))
             return cursor.rowcount > 0

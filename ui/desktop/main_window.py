@@ -114,6 +114,10 @@ class MainWindow(QMainWindow):
             sidebar_layout.addWidget(btn)
             self.nav_buttons[screen_key] = btn
 
+        # Admin button is restricted and hidden by default
+        if "admin" in self.nav_buttons:
+            self.nav_buttons["admin"].hide()
+
         sidebar_layout.addStretch()
 
         # Bottom Profile Bar
@@ -184,11 +188,37 @@ class MainWindow(QMainWindow):
     def on_login_successful(self, user_dict: dict):
         self.sidebar.show()
         name = user_dict.get("full_name", "Learner")
-        role = user_dict.get("role", "student").title()
+        email = (user_dict.get("email", "") or "").strip().lower()
+
+        # Enforce single superadmin
+        if email == "muhammadhamadasghar@gmail.com":
+            role = "admin"
+        else:
+            role = str(user_dict.get("role", "student")).lower()
+            if role == "admin":
+                role = "student"
+
+        self.current_user = dict(user_dict)
+        self.current_user["role"] = role
+
         arm = user_dict.get("study_arm", "treatment").title()
 
         self.user_lbl.setText(name)
-        self.role_lbl.setText(f"{role} | {arm}")
+        if role == "admin":
+            self.role_lbl.setText("Admin | System Superuser")
+            self.role_lbl.setStyleSheet("color: #F59E0B; font-weight: 700; font-size: 11px;")
+            if "admin" in self.nav_buttons:
+                self.nav_buttons["admin"].show()
+        elif role == "instructor":
+            self.role_lbl.setText("Instructor | Faculty")
+            self.role_lbl.setStyleSheet("color: #38BDF8; font-weight: 700; font-size: 11px;")
+            if "admin" in self.nav_buttons:
+                self.nav_buttons["admin"].hide()
+        else:
+            self.role_lbl.setText(f"Student | {arm}")
+            self.role_lbl.setStyleSheet("color: #94A3B8; font-size: 11px;")
+            if "admin" in self.nav_buttons:
+                self.nav_buttons["admin"].hide()
 
         self.navigate_to("dashboard")
 
@@ -199,7 +229,12 @@ class MainWindow(QMainWindow):
 
     def handle_logout(self):
         self.service.logout()
+        self.current_user = None
         self.user_lbl.setText("Learner")
+        self.role_lbl.setText("Student | Treatment")
+        self.role_lbl.setStyleSheet("color: #94A3B8; font-size: 11px;")
+        if "admin" in self.nav_buttons:
+            self.nav_buttons["admin"].hide()
         self.screen_login.reset_form()
         self.sidebar.hide()
         self.stack.setCurrentIndex(0)
@@ -208,6 +243,15 @@ class MainWindow(QMainWindow):
         sub_arg = None
         if ":" in screen_key:
             screen_key, sub_arg = screen_key.split(":", 1)
+
+        # RBAC Navigation Guard: Only superadmin can access admin panel
+        curr_user = getattr(self, "current_user", None) or self.service.get_current_user() or {}
+        curr_email = (curr_user.get("email", "") or "").strip().lower()
+        curr_role = str(curr_user.get("role", "student") or "student").lower()
+        is_admin = (curr_email == "muhammadhamadasghar@gmail.com" or curr_role == "admin")
+
+        if screen_key == "admin" and not is_admin:
+            screen_key = "dashboard"
 
         mapping = {
             "dashboard": (1, self.screen_dashboard),

@@ -18,6 +18,7 @@ if app is None:
     app = QApplication([])
 
 from services.app_service import AppService
+from database.user_repository import UserRepository
 from ui.theme import get_stylesheet
 from ui.components.autonomy_dial_widget import AutonomyDialWidget
 from ui.components.worker import Worker
@@ -82,16 +83,33 @@ def test_worker_threading():
 
 def test_main_window_and_navigation():
     service = AppService(":memory:")
+    conn = service.get_connection()
+    repo = UserRepository(conn)
+    uid = repo.create_user(
+        full_name="Muhammad Hamad Asghar",
+        email="muhammadhamadasghar@gmail.com",
+        password_hash="hash",
+        password_salt="salt"
+    )
+    service.session.login({
+        "id": uid,
+        "full_name": "Muhammad Hamad Asghar",
+        "email": "muhammadhamadasghar@gmail.com",
+        "role": "admin",
+        "study_arm": "treatment"
+    })
     window = MainWindow(service)
 
     # Initially at login screen (index 0)
     assert window.stack.currentIndex() == 0
     assert window.sidebar.isHidden()
 
-    # Simulate login
+    # Simulate login as Superadmin
     window.on_login_successful({
-        "full_name": "Test Examiner",
-        "role": "student",
+        "id": uid,
+        "full_name": "Muhammad Hamad Asghar",
+        "email": "muhammadhamadasghar@gmail.com",
+        "role": "admin",
         "study_arm": "treatment"
     })
 
@@ -117,6 +135,30 @@ def test_main_window_and_navigation():
     window.navigate_to("assessments")
     assert window.stack.currentIndex() == 5
     assert len(window.screen_admin.findChildren(QApplication)) >= 0
+
+    # Test student RBAC: student cannot access admin screen
+    uid_student = repo.create_user(
+        full_name="Normal Student",
+        email="student@datamind.edu",
+        password_hash="hash",
+        password_salt="salt"
+    )
+    service.session.login({
+        "id": uid_student,
+        "full_name": "Normal Student",
+        "email": "student@datamind.edu",
+        "role": "student",
+        "study_arm": "treatment"
+    })
+    window.on_login_successful({
+        "id": uid_student,
+        "full_name": "Normal Student",
+        "email": "student@datamind.edu",
+        "role": "student",
+        "study_arm": "treatment"
+    })
+    window.navigate_to("admin")
+    assert window.stack.currentIndex() == 1  # Redirected / blocked to dashboard
 
     # Test logout
     window.handle_logout()
