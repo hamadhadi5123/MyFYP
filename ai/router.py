@@ -15,7 +15,11 @@ class ModelRouter:
     REASONING_KEYWORDS = [
         "why", "cause", "compare", "tradeoff", "interpret",
         "underfitting", "overfitting", "diagnose", "variance", "bias",
-        "multivariate", "heteroscedasticity", "distributional"
+        "multivariate", "heteroscedasticity", "distributional",
+        # Multilingual & Roman Urdu reasoning keywords
+        "kyun", "kyu", "kion", "waja", "wajah", "farq", "muqabla",
+        "samjhao", "samjhayein", "samjhana", "samajh",
+        "کیوں", "وجہ", "فرق", "سمجھاؤ", "وضاحت"
     ]
 
     @classmethod

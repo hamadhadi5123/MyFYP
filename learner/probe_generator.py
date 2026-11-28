@@ -42,7 +42,10 @@ class ProbeGenerator:
     def _generate_s1_probe(cls, probe_id: str) -> Dict[str, Any]:
         """S1: Missing Value Imputation with Median."""
         col_names = ["ExamScore", "CustomerAge", "IncomeUSD", "ResponseTime", "Temperature"]
-        col = random.choice(col_names)
+        last_col = getattr(cls, "_last_s1_col", None)
+        available = [c for c in col_names if c != last_col]
+        col = random.choice(available if available else col_names)
+        cls._last_s1_col = col
 
         # Generate 10-15 numbers with 2-3 missing
         vals = [float(random.randint(20, 80)) for _ in range(12)]

@@ -39,6 +39,7 @@ from ai.cache import ExplanationCache
 from ai.router import ModelRouter
 from ai.dataset_context import DatasetContext
 from ai.response_validator import ResponseValidator
+from ai.language_detector import LanguageDetector
 from ai.user_code_runner import UserCodeRunner, CodeRunResult
 from services.policy import AccessPolicy, Role
 from services.trace import TraceLogger
@@ -530,7 +531,7 @@ class AppService:
         df_sig = DatasetContext.compute_signature(df) if df is not None else "no_df"
 
         # Layer 6: Explanation Cache Check
-        cached_resp = ExplanationCache.get(skill_code, modality, df_sig)
+        cached_resp = ExplanationCache.get(skill_code, modality, df_sig, query=clean_prompt)
         if cached_resp and level in (0, 1):
             latency = int((time.time() - start_t) * 1000)
             return {
@@ -566,7 +567,12 @@ class AppService:
         )
 
         # Layer 3 & 4: LLM Generation
-        provider_to_use = active_provider if (target_route == "cloud_reasoning" or active_provider == "ollama") else "offline"
+        # Prioritize active configured LLM provider (Groq/Gemini/Ollama) for student tutor queries
+        if target_route == "cloud_reasoning" or active_provider == "ollama" or (has_key and active_provider in ("groq", "gemini")):
+            provider_to_use = active_provider
+        else:
+            provider_to_use = "offline"
+
         llm = LLMClient(provider=provider_to_use)
         res = llm.generate(system_prompt=system_prompt, user_prompt=user_content)
 
@@ -575,7 +581,7 @@ class AppService:
 
         if fallback_used:
             # Fallback to robust pedagogical rules engine
-            raw_output = self._generate_pedagogical_fallback(skill_code, level, modality)
+            raw_output = self._generate_pedagogical_fallback(skill_code, level, modality, query=clean_prompt)
 
         # Layer 7: Response Validation (Anti-Leak)
         validator = ResponseValidator()
@@ -594,7 +600,7 @@ class AppService:
 
         # Layer 6: Cache Update if passed
         if not leak_detected and not fallback_used:
-            ExplanationCache.set(skill_code, modality, sanitized_text, df_sig)
+            ExplanationCache.set(skill_code, modality, sanitized_text, df_sig, query=clean_prompt)
 
         latency = int((time.time() - start_t) * 1000)
 
@@ -621,8 +627,81 @@ class AppService:
             "latency_ms": latency,
         }
 
-    def _generate_pedagogical_fallback(self, skill_code: str, level: int, modality: str) -> str:
+    def _generate_pedagogical_fallback(self, skill_code: str, level: int, modality: str, query: str = "") -> str:
         """Deterministic offline rule-based scaffolding fallback."""
+        lang = LanguageDetector.detect(query)
+        if lang == "roman_urdu":
+            if level == 0:
+                return (
+                    f"### [Level 0: Direct Instruction — {modality.title()}]\n"
+                    f"{skill_code} ke liye verified complete Pandas solution yeh hai:\n\n"
+                    f"```python\n# Step 1: Summary statistic calculate karein\n"
+                    f"med_val = df['TargetCol'].median()\n"
+                    f"# Step 2: Missing values impute karein\n"
+                    f"df['TargetCol'] = df['TargetCol'].fillna(med_val)\n```\n"
+                    f"Ghaur karein ke `.fillna()` original series shape barqarar rakhta hai aur missing values ko substitute karta hai."
+                )
+            elif level == 1:
+                return (
+                    f"### [Level 1: Subgoal Plan — {modality.title()}]\n"
+                    f"Is analytical objective ko solve karne ke liye in structured subgoals par amal karein:\n"
+                    f"1. **Subgoal A:** Missing values ka rate aur distribution skewness check karein taake mean ki jagah median chun sakein.\n"
+                    f"2. **Subgoal B:** `df['TargetCol'].median()` calculate karein.\n"
+                    f"3. **Subgoal C:** `.fillna()` ke zariye calculated median apply karein."
+                )
+            elif level == 2:
+                return (
+                    f"### [Level 2: Faded Syntax Skeleton — {modality.title()}]\n"
+                    f"Neeche diye gaye skeleton me missing hissa mukammal karein:\n\n"
+                    f"```python\n# Blanks ko fill karein:\n"
+                    f"df['TargetCol'] = df['TargetCol'].fillna(df['TargetCol'].___())\n```"
+                )
+            elif level == 3:
+                return (
+                    f"### [Level 3: Check My Work]\n"
+                    f"Aapka logic qareeb hai! Method call ko ghaur se check karein. Yaad rahe ke pandas series operations naya object return karti hain jab tak wapis assign na karein (`df['Col'] = ...`)."
+                )
+            else:
+                return (
+                    f"### [Level 4: Independent Practice]\n"
+                    f"Aap is task par independently kaam kar rahe hain. Neeche diye gaye workspace me apna Python solution likhein aur evaluate karne ke liye submit karein."
+                )
+        elif lang == "ur":
+            if level == 0:
+                return (
+                    f"### [Level 0: Direct Instruction — {modality.title()}]\n"
+                    f"{skill_code} کے لیے تصدیق شدہ مکمل حل:\n\n"
+                    f"```python\n# Step 1: Summary statistic\n"
+                    f"med_val = df['TargetCol'].median()\n"
+                    f"# Step 2: Imputation\n"
+                    f"df['TargetCol'] = df['TargetCol'].fillna(med_val)\n```"
+                )
+            elif level == 1:
+                return (
+                    f"### [Level 1: Subgoal Plan — {modality.title()}]\n"
+                    f"اس مسئلے کو حل کرنے کے لیے درج ذیل مراحل پر عمل کریں:\n"
+                    f"1. **مرحلہ اول:** مسنگ ویلیوز کی شرح اور ڈسٹری بیوشن چیک کریں۔\n"
+                    f"2. **مرحلہ دوم:** `df['TargetCol'].median()` کے ذریعے میڈین نکالیں۔\n"
+                    f"3. **مرحلہ سوم:** `.fillna()` کی مدد سے مسنگ ویلیوز فل کریں۔"
+                )
+            elif level == 2:
+                return (
+                    f"### [Level 2: Faded Syntax Skeleton — {modality.title()}]\n"
+                    f"خالی جگہوں کو پر کر کے کوڈ مکمل کریں:\n\n"
+                    f"```python\n# Fill in the blanks:\n"
+                    f"df['TargetCol'] = df['TargetCol'].fillna(df['TargetCol'].___())\n```"
+                )
+            elif level == 3:
+                return (
+                    f"### [Level 3: Check My Work]\n"
+                    f"آپ کی لاجک قریب ہے۔ پینڈاز اسائنمنٹ کو چیک کریں تاکہ ویلیوز کالم میں محفوظ ہو سکیں۔"
+                )
+            else:
+                return (
+                    f"### [Level 4: Independent Practice]\n"
+                    f"آپ آزادانہ مشق کر رہے ہیں۔ ورک اسپیس میں کوڈ لکھ کر سبمٹ کریں۔"
+                )
+
         if level == 0:
             return (
                 f"### [Level 0: Direct Instruction — {modality.title()}]\n"

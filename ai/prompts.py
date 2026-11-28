@@ -97,6 +97,25 @@ class PromptBuilder:
         if dataset_summary:
             base += f"{dataset_summary}\n\n"
 
+        # Multilingual & Language Mirroring Directive
+        base += (
+            "CRITICAL MULTILINGUAL & LANGUAGE-MIRRORING DIRECTIVE:\n"
+            "You MUST dynamically detect the language and dialect of the student's question and reply in the EXACT SAME LANGUAGE:\n"
+            "- If the student writes in Roman Urdu (Urdu transliterated into English/Latin letters, e.g. 'ExamScore me missing values kaisy fill karein?', 'is ka solution kya hai', 'kyun use karte hain', 'mujhe samjhao', 'batao', 'kaise karein'):\n"
+            "  You MUST answer in natural, fluent, pedagogical Roman Urdu (Urdu written in English alphabet).\n"
+            "- If the student writes in Urdu script (e.g. 'کیوں میڈین استعمال کرتے ہیں؟'):\n"
+            "  You MUST answer in fluent Urdu script (اردو).\n"
+            "- If the student writes in English:\n"
+            "  You MUST answer in clear, pedagogical English.\n"
+            "- If the student writes in any other language:\n"
+            "  You MUST answer in that language.\n\n"
+            "CODE & SYNTAX INTEGRITY:\n"
+            "Regardless of the conversational language:\n"
+            "- ALWAYS keep Python code, method names, column names, and pandas syntax in standard English backticks (e.g. `df['ExamScore'].fillna(...)`, `.median()`, `df`, `Series`).\n"
+            "- Keep standard mathematical/statistical keywords clear (e.g. Mean, Median, Outliers, Skewness, Subgoal).\n"
+            "- Strictly preserve the Autonomy Level constraints above in whatever language you respond.\n\n"
+        )
+
         return base
 
 
