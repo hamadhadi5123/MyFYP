@@ -1,0 +1,35 @@
+name: DataMind CI/CD Pipeline
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  test-and-verify:
+    name: Build & Test Verification
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Verify Code Compilation
+        run: |
+          python -m compileall -q ai core database learner services ui tests
+
+      - name: Run Test Battery (Pytest)
+        run: |
+          pytest -v --tb=short tests/test_desktop_ui.py tests/test_study_protocols.py tests/test_assessments.py

@@ -1,0 +1,13 @@
+EmployeeID,Department,YearsExperience,Salary,PerformanceScore
+101,Engineering,3,65000,88
+102,Engineering,5,82000,92
+103,Marketing,2,52000,79
+104,Marketing,,54000,81
+105,Sales,7,91000,95
+106,Engineering,4,72000,85
+107,Sales,6,88000,90
+108,HR,1,45000,75
+109,Engineering,10,135000,98
+110,Marketing,3,56000,84
+105,Sales,7,91000,95
+111,HR,,48000,

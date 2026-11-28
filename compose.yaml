@@ -1,0 +1,9 @@
+services:
+  backend-tests:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["pytest", "-v"]
+    environment:
+      - DATABASE_PATH=/tmp/test_datamind.db
+      - DEFAULT_THEME=dark

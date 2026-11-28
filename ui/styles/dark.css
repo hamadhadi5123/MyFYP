@@ -1,0 +1,148 @@
+/* ====================================================================
+   DataMind: Gudanta-Inspired Dark Theme CSS for Streamlit
+   Palette: Base #0B1220 | Surface #111C2E | Card #172438 | Border #1E293B
+   Accents: #2563EB (Royal Blue) | #14B8A6 (Teal) | #10B981 (Emerald)
+   ==================================================================== */
+
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
+html, body, [class*="css"], .stApp {
+    background-color: #0B1220 !important;
+    color: #F8FAFC !important;
+    font-family: 'Plus Jakarta Sans', 'Segoe UI', sans-serif !important;
+}
+
+/* Sidebar Styling */
+section[data-testid="stSidebar"] {
+    background-color: #080D17 !important;
+    border-right: 1px solid #172438 !important;
+}
+
+section[data-testid="stSidebar"] .stMarkdown h1,
+section[data-testid="stSidebar"] .stMarkdown h2,
+section[data-testid="stSidebar"] .stMarkdown h3 {
+    color: #F8FAFC !important;
+}
+
+/* Card Styling */
+.dm-card {
+    background-color: #172438;
+    border: 1px solid #1E293B;
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 16px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
+    transition: transform 0.2s ease, border-color 0.2s ease;
+}
+
+.dm-card:hover {
+    border-color: #2563EB;
+}
+
+.dm-stat-card {
+    background: linear-gradient(135deg, #172438 0%, #111C2E 100%);
+    border: 1px solid #1E293B;
+    border-radius: 12px;
+    padding: 16px 20px;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+}
+
+.dm-stat-val {
+    font-size: 28px;
+    font-weight: 800;
+    color: #60A5FA;
+    margin-top: 4px;
+}
+
+.dm-stat-lbl {
+    font-size: 13px;
+    color: #94A3B8;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+/* Badges */
+.dm-badge {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+}
+
+.dm-badge-level-0 { background-color: rgba(239, 68, 68, 0.15); color: #EF4444; border: 1px solid #EF4444; }
+.dm-badge-level-1 { background-color: rgba(249, 115, 22, 0.15); color: #F97316; border: 1px solid #F97316; }
+.dm-badge-level-2 { background-color: rgba(245, 158, 11, 0.15); color: #F59E0B; border: 1px solid #F59E0B; }
+.dm-badge-level-3 { background-color: rgba(59, 130, 246, 0.15); color: #3B82F6; border: 1px solid #3B82F6; }
+.dm-badge-level-4 { background-color: rgba(16, 185, 129, 0.15); color: #10B981; border: 1px solid #10B981; }
+
+/* Buttons */
+.stButton > button {
+    font-weight: 600 !important;
+    border-radius: 8px !important;
+    padding: 8px 16px !important;
+    transition: all 0.2s ease !important;
+}
+
+.stButton > button[kind="secondary"],
+.stButton > button[data-testid="stBaseButton-secondary"] {
+    background-color: #172438 !important;
+    color: #94A3B8 !important;
+    border: 1px solid #1E293B !important;
+}
+
+.stButton > button[kind="secondary"]:hover,
+.stButton > button[data-testid="stBaseButton-secondary"]:hover {
+    background-color: #1E293B !important;
+    color: #F8FAFC !important;
+    border-color: #3B82F6 !important;
+}
+
+.stButton > button[kind="primary"],
+.stButton > button[data-testid="stBaseButton-primary"] {
+    background-color: #2563EB !important;
+    color: #FFFFFF !important;
+    border: 1px solid #3B82F6 !important;
+    box-shadow: 0 0 14px rgba(37, 99, 235, 0.5) !important;
+}
+
+.stButton > button[kind="primary"]:hover,
+.stButton > button[data-testid="stBaseButton-primary"]:hover {
+    background-color: #1D4ED8 !important;
+    box-shadow: 0 0 18px rgba(37, 99, 235, 0.7) !important;
+}
+
+/* Input Fields */
+input, textarea, [data-baseweb="input"] {
+    background-color: #111C2E !important;
+    color: #F8FAFC !important;
+    border: 1px solid #1E293B !important;
+    border-radius: 8px !important;
+}
+
+input:focus, textarea:focus {
+    border-color: #2563EB !important;
+    box-shadow: 0 0 0 1px #2563EB !important;
+}
+
+/* Tables */
+div[data-testid="stDataFrame"] {
+    border: 1px solid #1E293B !important;
+    border-radius: 10px !important;
+    overflow: hidden;
+}
+
+/* Header Accents */
+h1, h2, h3 {
+    color: #F8FAFC !important;
+    font-weight: 700 !important;
+}
+
+.dm-accent-title {
+    background: linear-gradient(90deg, #60A5FA 0%, #14B8A6 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    font-weight: 800;
+}

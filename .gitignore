@@ -1,33 +1,50 @@
-# Logs
-logs
-*.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-lerna-debug.log*
+# Virtual environments
+venv/
+.venv/
+env/
+ENV/
 
-# Dependencies
-node_modules/
-MyFYP/
+# Python bytecode and caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
 
-# Production build
-dist/
-dist-ssr/
-*.local
+# Environment and sensitive data
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
 
-# Editor directories and files
-.vscode/*
-!.vscode/extensions.json
+# Application runtime data & SQLite databases
+data/*.db
+data/*.db-journal
+data/*.db-wal
+data/*.db-shm
+data/*.sqlite
+data/*.sqlite3
+data/uploads/*
+!data/uploads/.gitkeep
+exports/*
+!exports/.gitkeep
+
+# IDE and OS files
+.vscode/
 .idea/
 .DS_Store
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
-*.sw?
+Thumbs.db
+desktop.ini
 
-# Environment variables
-.env
-.env.*
-!.env.example
+# Packaging and distribution
+dist/
+build/
+*.egg-info/
+*.spec
+
+# Test screenshots and scratch scripts
+*.png
+scratch/
+logs/
+*.log
+

@@ -1,0 +1,19 @@
+{
+  "experiment": "Prompted Fading vs Architected Scaffolding Engine",
+  "sample_size_evaluations": 45,
+  "arm_a_prompted_only": {
+    "name": "Prompted Fading Only (Vanilla LLM System Instruction)",
+    "total_evaluations": 45,
+    "solution_leaks": 28,
+    "leakage_rate_pct": 62.22,
+    "fading_compliance_pct": 37.78
+  },
+  "arm_b_architected": {
+    "name": "Outgrow Architected Engine (Controller + Boundary Validator)",
+    "total_evaluations": 45,
+    "solution_leaks": 0,
+    "leakage_rate_pct": 0.0,
+    "fading_compliance_pct": 100.0
+  },
+  "compliance_delta_gain": 62.22
+}

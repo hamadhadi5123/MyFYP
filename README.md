@@ -1,104 +1,220 @@
-# DataMind: A Capability-Preserving Co-Pilot for Data Analysis
+# DataMind — Capability-Preserving AI Co-Pilot for Educational Data Science
 
-> **Final Year Project (FYP 2023–2027)**  
-> **Institution:** Riphah International University  
-> **Team:** Muhammad Aftab Asghar, Muhammad Hamad Asghar  
-> **Thesis:** *"Current AI data-analysis tools optimize for task completion, causing deskilling. DataMind is a capability-preserving co-pilot that performs data analysis with the user while treating human skill growth as a first-class metric — so the human ends needing it less, not more."*  
-> **Core Metric:** **SUCCESS = The user becomes more capable and needs less assistance over time.**
+[![CI/CD Pipeline](https://github.com/hamadhadi5123/MyFYP/actions/workflows/ci.yml/badge.svg)](https://github.com/hamadhadi5123/MyFYP/actions/workflows/ci.yml)
+[![Python Version](https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![UI Framework](https://img.shields.io/badge/GUI-PySide6%20%2F%20Qt-41CD52?logo=qt&logoColor=white)](https://wiki.qt.io/Qt_for_Python)
+[![Database](https://img.shields.io/badge/Database-SQLite3-003B57?logo=sqlite&logoColor=white)](https://www.sqlite.org/)
+[![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Offline Capable](https://img.shields.io/badge/Offline-100%25%20Ready-success)](#)
 
----
-
-## 🌟 The Three Conceptual Engines
-
-### 1. Engine A: The Autonomy Dial (The Skeleton & Priority 1)
-Based on the foundational scaffolding framework of **Wood, Bruner & Ross (1976)**:
-- **Level 0 — Do It For Me:** Full automation; co-pilot executes action and presents result + rationale.
-- **Level 1 — Do It and Explain:** Co-pilot walks through the analytical operation step-by-step.
-- **Level 2 — Give Me Hints:** Socratic prompts and guiding questions precede the solution.
-- **Level 3 — Check My Work:** User formulates the decision first; co-pilot validates reasoning and flags flaws.
-- **Level 4 — Independent Work:** Hands-off mastery; assistance is completely faded unless emergency help is explicitly requested.
-
-### 2. Engine B: Explanation Variety Engine (Cognitive Diversity)
-Instead of forcing a single explanation format, DataMind repurposes multi-agent representations into **5 parallel mental models**:
-1. **Procedural:** Step-by-step sequential algorithmic actions.
-2. **Formula-Based:** Exact mathematical formulations, L1/L2 loss norms, and formal definitions.
-3. **Analogical:** Intuitive real-world metaphors (e.g., "The Bill Gates at the Local Bar" for mean vs. median).
-4. **Visual & Diagram:** Spatial geometry, distribution tails, and flowcharts.
-5. **Causal & Reasoning:** Mechanism-level trade-offs, MCAR/MAR assumptions, and downstream model bias.
-
-Includes a live **Learner Cognitive Scoreboard ("Pheromone Trail")** tracking which representations click for each student.
-
-### 3. Engine C: The Causal Mentor Engine (Mechanisms & DAGs)
-Teaches students that **correlation does not prove causation**:
-- Interactive **Directed Acyclic Graph (DAG)** with treatments, outcomes, mediators, confounders, and analytical decisions.
-- Highlights unmeasured backdoor paths (e.g. Student Motivation confounding Study Hours and Exam Scores).
-- Structured reasoning breakdown: Observed Pattern $\to$ Interpretation $\to$ Assumptions $\to$ Confounders $\to$ Evidence Needed $\to$ Limitations.
-- **Progressive Why-Reasoning:** Demonstrates fading support by revealing deeper mechanism layers.
+> **Riphah International University Lahore, Pakistan**  
+> **Faculty:** Riphah School of Computing & Innovation  
+> **Final Year Project (FYP) — Academic Session 2026**  
+> **Lead Developer:** Muhammad Hamad Asghar (`hamadhadi514@gmail.com`)  
+> **System Release:** Version 1.0 (Official Native Desktop Edition)
 
 ---
 
-## 🚀 Getting Started (Windows)
+## 📌 Executive Summary
+
+Modern AI programming assistants (e.g., ChatGPT, GitHub Copilot) promote **"AI Deskilling"** and an **"Illusion of Competence"**—learners offload their analytical reasoning to AI models without internalizing problem-solving mechanics. 
+
+**DataMind** is a research-grounded, enterprise-grade desktop co-pilot engineered to resolve this paradigm. Rooted in **Wood, Bruner & Ross (1976) Scaffolding Theory**, DataMind enforces an automated, capability-preserving **Fading Dial** ($L_0$ to $L_4$):
+
+* **Level 0 (Do It For Me):** Complete verified syntax and guidance for initial comprehension.
+* **Level 1 (Subgoal Plan):** Strategic computational milestones without direct syntax.
+* **Level 2 (Socratic Prompt):** Conceptual inquiry prompting active recall.
+* **Level 3 (Metacognitive Validation):** Self-verification strategy without solution hints.
+* **Level 4 (Full Autonomy):** Independent coding challenge with zero AI intervention.
+
+---
+
+## 🏗️ System Architecture & 8-Layer Enterprise Guardrails
+
+DataMind isolates student code and AI reasoning inside an 8-layer defense pipeline:
+
+```mermaid
+flowchart TD
+    User["Learner / Student"] --> UI["PySide6 Desktop Application (QThreadPool)"]
+    UI --> Dial["Bayesian Autonomy Dial (Levels 0-4)"]
+    UI --> CodeSpace["Python Workspace & Metacognitive Slider"]
+    
+    CodeSpace --> Sandbox["AST Execution Sandbox & Ground Truth Engine"]
+    Sandbox --> State["Beta-Binomial Updater & SQLite Database"]
+    State --> Dial
+    
+    Dial --> Guardrails["8-Layer Guardrail Pipeline (Injection, PII, Anti-Leak)"]
+    Guardrails --> Router["Model Router (Groq 120B / Gemini / Ollama / Fallback)"]
+    Router --> Cache["Semantic Signature Cache"]
+    Cache --> UI
+    
+    UI --> Deck["Adaptive Explanation Deck (5 Modalities)"]
+    Deck --> Bandit["Thompson Sampling & Stigmergic Pheromones"]
+```
+
+### Core Architectural Pillars:
+1. **Dynamic Bayesian Learner Model:** Models student capability using a Beta-Binomial conjugate prior ($P(\text{Success}) = \frac{\alpha + \text{Successes}}{\alpha + \beta + \text{Attempts}}$).
+2. **Adaptive Explanation Deck:** 5 cognitive modalities (Procedural, Formulaic, Analogical, Visual, Causal) dynamically recommended via **Thompson Sampling** multi-armed bandit and **Stigmergic Pheromones** (Grassé, 1959).
+3. **AST Execution Sandbox:** Python Abstract Syntax Tree parser that prevents malicious code execution (`os`, `sys`, `subprocess`) and dynamically redacts code blocks if the AI model attempts to leak solutions at higher autonomy levels.
+4. **Mathematical Ground Truth Engine:** Evaluates dataset mutations against strict analytical criteria rather than relying on error-prone LLM self-evaluation.
+5. **Metacognitive Self-Calibration:** 1–5 confidence slider recording cognitive calibration (overconfidence vs. underconfidence) based on Flavell (1979).
+6. **2-Arm Randomized Controlled Trial (RCT):** Built-in researcher protocol measuring retention differences between Adaptive Fading (Treatment) and Fixed L1 Assistance (Control).
+
+---
+
+## 🛠️ Multi-Tier Technology Stack
+
+| Layer / Component | Technology | Version | Purpose & Selection Rationale |
+| :--- | :--- | :--- | :--- |
+| **Presentation Tier** | **PySide6 (Qt for Python)** | `6.12.0` | Native C++ rendering, sub-millisecond response, zero web-browser latency. |
+| **Styling & Theming** | **Custom QSS & DWM API** | Windows 10/11 | Dual-mode high-contrast Dark & Slate Light styling with native dark title bar. |
+| **Execution Sandbox** | **Python AST (ast module)** | 3.11+ | Strict syntax tree validation, token boundary control, and malicious import blocking. |
+| **Data Engine** | **Pandas, NumPy, SciPy** | Latest | In-memory vectorized DataFrame transformations and ground-truth validation. |
+| **Local Persistence** | **SQLite3 (ACID)** | 3.x | Zero-configuration, local-first database ensuring 100% offline functionality. |
+| **Credential Security** | **OS Keyring Vault** | `25.7.0` | Zero plaintext API keys in `.env` or Git; hardware-backed OS credential vault. |
+| **AI Cloud Router** | **Groq Cloud / Google Gemini** | Llama 3.3 / Flash | Ultra-low latency (<1000ms) cloud reasoning with deterministic offline fallback. |
+| **Testing & CI/CD** | **Pytest & GitHub Actions** | `9.2.0` | Automated regression testing, inter-rater reliability, and build pipelines. |
+
+---
+
+## 📂 Repository Directory Layout
+
+```text
+DataMind/
+├── .github/
+│   └── workflows/
+│       └── ci.yml                # Automated GitHub Actions CI/CD Pipeline
+├── ai/
+│   ├── llm_client.py            # Multi-provider client (Groq, Gemini, Ollama, Keyring)
+│   └── user_code_runner.py      # Isolated student code runner & evaluator
+├── core/
+│   ├── auth.py                  # Password hashing & session authentication
+│   ├── caching.py               # Signature-based semantic caching
+│   ├── google_auth.py           # RFC 8252 Desktop OAuth loopback handler
+│   ├── sandbox.py               # Python AST security parser & anti-leak validator
+│   └── security.py              # RBAC, Jailbreak classification, & PII redaction
+├── database/
+│   ├── connection.py            # SQLite connection pool & thread safety
+│   ├── initialization.py        # Database bootstrapping
+│   ├── migrate.py               # Automated database schema migration runner
+│   └── migrations/              # SQL schema migration scripts
+├── learner/
+│   ├── autonomy_controller.py   # Bayesian capability estimation & fading controller
+│   ├── probability.py           # Beta-Binomial conjugate update mathematics
+│   ├── probe_generator.py       # Dynamic analytical transfer task generator
+│   └── scaffolding_prompts.py   # Level 0 to Level 4 pedagogical prompt templates
+├── services/
+│   ├── app_service.py           # Master facade service orchestrating business logic
+│   ├── bandit_service.py        # Thompson Sampling multi-armed bandit algorithm
+│   ├── stigmergy_service.py     # Collective intelligence pheromone tracker
+│   └── trace.py                 # LLM observability & leak audit logger
+├── ui/
+│   ├── components/              # Reusable Qt widgets (Dial, Worker threads)
+│   ├── desktop/
+│   │   ├── main_window.py       # Master PySide6 desktop window & navigation
+│   │   ├── screens/             # 8 Core Application Screens
+│   │   │   ├── dashboard_screen.py
+│   │   │   ├── copilot_screen.py
+│   │   │   ├── explanation_deck_screen.py
+│   │   │   ├── datasets_screen.py
+│   │   │   ├── assessments_screen.py
+│   │   │   ├── progress_screen.py
+│   │   │   ├── admin_study_screen.py
+│   │   │   └── settings_screen.py
+│   │   └── widgets/             # Animated dial gauge & custom QPainters
+│   └── theme.py                 # High-contrast Dark & Slate Light QSS engine
+├── tests/                       # Comprehensive unit and integration test suite
+│   ├── test_desktop_ui.py       # PySide6 widget, navigation, and worker tests
+│   ├── test_study_protocols.py  # 2-Arm RCT & Cohen's Kappa reliability tests
+│   └── test_assessments.py      # Isomorphic 3-form testing battery tests
+├── main.py                      # Primary desktop application launcher
+├── main_desktop.py              # Native desktop initialization & crash hook
+├── requirements.txt             # Production dependencies
+└── README.md                    # Project documentation & manual
+```
+
+---
+
+## 🚀 Quickstart & Installation Guide
 
 ### Prerequisites
-- **Node.js**: v18.0.0 or higher (v22+ recommended)
-- **npm**: v9.0.0 or higher
+* **Operating System:** Windows 10/11, macOS, or Ubuntu Linux
+* **Python Runtime:** Python `3.10` or `3.11` recommended
 
-### Installation & Run
+### 1. Clone the Repository
+```bash
+git clone https://github.com/hamadhadi5123/MyFYP.git
+cd MyFYP
+```
 
-1. Open PowerShell or Command Prompt in the project directory:
-   ```powershell
-   cd e:\Projects\DataMind
-   ```
+### 2. Setup Virtual Environment
+```bash
+python -m venv .venv
 
-2. Install dependencies:
-   ```powershell
-   npm install
-   ```
+# On Windows (PowerShell):
+.\.venv\Scripts\Activate.ps1
 
-3. Launch the local development server:
-   ```powershell
-   npm run dev
-   ```
+# On Linux/macOS:
+source .venv/bin/activate
+```
 
-4. Open your browser and navigate to:
-   ```
-   http://localhost:3000
-   ```
+### 3. Install Required Dependencies
+```bash
+pip install --upgrade pip
+pip install -r requirements.txt
+```
 
-5. To run a production build:
-   ```powershell
-   npm run build
-   npm run preview
-   ```
+### 4. Configure Environment Variables (Optional)
+```bash
+cp .env.example .env
+```
+*(Note: Cloud API keys for Groq or Gemini can be entered directly and securely inside the Desktop Settings screen via OS Keyring).*
 
----
-
-## 🗺️ Presentation Journey for FYP Examiners
-
-Follow this 10-step sequence during your demonstration or defense viva:
-
-1. **Overview Dashboard:** Explain the core problem of AI deskilling and present the decreasing-dependence curve.
-2. **Dataset Workspace:**
-   - Switch between sample datasets: *Student Performance*, *Retail Sales*, and *Weather Grid*.
-   - Drag & drop a custom `.csv` file to demonstrate client-side parsing.
-   - Inspect **Statistics** and notice mean/median skewness flags.
-   - Visit **Data Quality** to preview and apply median imputation and remove duplicate rows.
-   - Switch to **Visualizations** and explore dynamic bivariate scatter plots.
-   - Click **Export CSV** to trigger an actual browser download.
-3. **AI Data Tutor:** Ask suggested questions like *"How should I handle missing values?"* or *"Explain my dataset"* to observe dataset-grounded pedagogical guidance.
-4. **Learning Studio:**
-   - Cycle through Autonomy Dial levels **0 through 4**.
-   - Notice how the practice interface transforms from automatic execution down to independent challenge mode.
-   - Solve Task 1 (Median Imputation) or Task 3 (Causal Correlation) and view instant validation.
-5. **Explanation Lab:** Select a topic (e.g. *Mean vs Median*) and toggle between **Procedural**, **Formula**, **Analogical**, **Visual**, and **Causal**. Toggle **Side-by-Side Comparison** to inspect all 5 models at once. Click *"This Clicked!"* to update the cognitive scoreboard.
-6. **Causal Mentor:** Inspect the interactive DAG graph. Click on nodes to isolate backdoor confounding paths. Click **Reveal More Reasoning** to unlock deeper structural layers.
-7. **My Progress:** View real-time session logs, earned pedagogical milestones, and competency matrix scores.
-8. **Evaluation & Benchmarks:** Click **Execute Live Verification** to run the 6 in-browser test assertions live. Review the proposed 6-week pre/post longitudinal study protocol for NU Lahore.
-9. **Settings & Help:** Toggle **Light / Dark Mode**, inspect the student team profile, and review the pedagogical thesis FAQ.
+### 5. Launch Application
+```bash
+python main.py
+```
+*In VS Code: Press `Ctrl + Shift + D` and hit **Run & Debug** to launch in developer mode.*
 
 ---
 
-## 🔬 Research & Academic Integrity Notice
+## 🧪 Testing & Empirical Validation
 
-- **Frontend Demo Mode:** This application runs entirely in the browser without requiring a live LLM API key, local Ollama/Llama installation, or backend server.
-- **Executed vs. Planned:** The 6 software unit/integration tests on the Evaluation page run **live in-browser**. The longitudinal pre/post study (N=40 cohort) and DS-1000 benchmark scores are clearly categorized as **Planned Research Protocol**.
+Run the complete automated test battery via `pytest`:
+
+```bash
+# Execute desktop UI, study protocols, and assessment tests
+pytest -v --tb=short
+```
+
+### Verified Test Suites:
+* **`tests/test_desktop_ui.py`:** Tests worker thread execution, QTableView rendering, and theme hot-reloading.
+* **`tests/test_study_protocols.py`:** Verifies 2-Arm RCT enforcement, Cohen's Kappa inter-rater reliability ($\kappa \ge 0.80$), and zero-PII data export.
+* **`tests/test_assessments.py`:** Validates isomorphic Form A, Form B, and 2-week Delayed Retention Form C balance.
+
+---
+
+## 🔬 Research Study Protocol (2-Arm RCT)
+
+DataMind includes an automated experimental pipeline for empirical learning evaluation:
+1. **Between-Subject Assignment:** Users are automatically balanced into **Treatment** (Adaptive Fading) vs. **Control** (Fixed L1 Assistant).
+2. **IRB-Compliant De-Identified Export:** Anonymized participant records (`datamind_rct_study_export.csv`) can be exported with a single click from the **Research Study Panel** for ANCOVA, Cohen's d effect size, and statistical significance analysis.
+
+---
+
+## 📜 Academic Integrity & Citation
+
+This project is submitted in partial fulfillment of the requirements for the degree of **Bachelor of Science in Computer Science / Software Engineering** at **Riphah International University, Lahore**.
+
+```bibtex
+@misc{asghar2026datamind,
+  author = {Muhammad Hamad Asghar},
+  title = {DataMind: Capability-Preserving AI Co-Pilot for Educational Data Science},
+  year = {2026},
+  school = {Riphah International University Lahore},
+  url = {https://github.com/hamadhadi5123/MyFYP}
+}
+```
+
+---
+*Developed with ❤️ by Muhammad Hamad Asghar | Supervised by Faculty of Computing & Innovation, Riphah International University.*

@@ -1,0 +1,186 @@
+/* ====================================================================
+   DataMind: Professional Light Theme CSS for Streamlit
+   Palette: Base #F8FAFC (Slate 50) | Surface #FFFFFF | Border #E2E8F0
+   Accents: #2563EB (Royal Blue) | #0D9488 (Teal) | #059669 (Emerald)
+   Text: Primary #0F172A (Slate 900) | Secondary #475569 | Muted #64748B
+   ==================================================================== */
+
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
+html, body, [class*="css"], .stApp {
+    background-color: #F8FAFC !important;
+    color: #0F172A !important;
+    font-family: 'Plus Jakarta Sans', 'Segoe UI', sans-serif !important;
+}
+
+/* Sidebar Styling */
+section[data-testid="stSidebar"] {
+    background-color: #FFFFFF !important;
+    border-right: 1px solid #E2E8F0 !important;
+    box-shadow: 2px 0 12px rgba(15, 23, 42, 0.03) !important;
+}
+
+section[data-testid="stSidebar"] .stMarkdown h1,
+section[data-testid="stSidebar"] .stMarkdown h2,
+section[data-testid="stSidebar"] .stMarkdown h3 {
+    color: #0F172A !important;
+}
+
+/* Card Styling */
+.dm-card {
+    background-color: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 16px;
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+    transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    color: #0F172A;
+}
+
+.dm-card:hover {
+    border-color: #2563EB;
+    box-shadow: 0 6px 20px rgba(37, 99, 235, 0.08);
+}
+
+.dm-stat-card {
+    background: linear-gradient(135deg, #F0F7FF 0%, #FFFFFF 100%);
+    border: 1px solid #DBEAFE;
+    border-radius: 12px;
+    padding: 16px 20px;
+    box-shadow: 0 4px 14px rgba(37, 99, 235, 0.06);
+}
+
+.dm-stat-val {
+    font-size: 28px;
+    font-weight: 800;
+    color: #1D4ED8;
+    margin-top: 4px;
+}
+
+.dm-stat-lbl {
+    font-size: 13px;
+    color: #64748B;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+/* Badges */
+.dm-badge {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+}
+
+.dm-badge-level-0 { background-color: #FEE2E2; color: #B91C1C; border: 1px solid #FCA5A5; }
+.dm-badge-level-1 { background-color: #FFEDD5; color: #C2410C; border: 1px solid #FDBA74; }
+.dm-badge-level-2 { background-color: #FEF3C7; color: #B45309; border: 1px solid #FCD34D; }
+.dm-badge-level-3 { background-color: #DBEAFE; color: #1D4ED8; border: 1px solid #93C5FD; }
+.dm-badge-level-4 { background-color: #D1FAE5; color: #047857; border: 1px solid #6EE7B7; }
+
+/* Buttons */
+.stButton > button {
+    background-color: #2563EB !important;
+    color: #FFFFFF !important;
+    font-weight: 600 !important;
+    border: none !important;
+    border-radius: 8px !important;
+    padding: 10px 20px !important;
+    transition: all 0.2s ease !important;
+    box-shadow: 0 2px 8px rgba(37, 99, 235, 0.2) !important;
+}
+
+.stButton > button:hover {
+    background-color: #1D4ED8 !important;
+    box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35) !important;
+}
+
+/* Input Fields */
+input, textarea, [data-baseweb="input"] {
+    background-color: #FFFFFF !important;
+    color: #0F172A !important;
+    border: 1px solid #CBD5E1 !important;
+    border-radius: 8px !important;
+}
+
+input:focus, textarea:focus {
+    border-color: #2563EB !important;
+    box-shadow: 0 0 0 1px #2563EB !important;
+}
+
+/* Select boxes */
+div[data-baseweb="select"] {
+    background-color: #FFFFFF !important;
+    border-color: #CBD5E1 !important;
+    color: #0F172A !important;
+}
+
+/* Tables / DataFrames */
+div[data-testid="stDataFrame"] {
+    border: 1px solid #E2E8F0 !important;
+    border-radius: 10px !important;
+    background-color: #FFFFFF !important;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03) !important;
+}
+
+/* Header Accents */
+h1, h2, h3, h4 {
+    color: #0F172A !important;
+    font-weight: 700 !important;
+}
+
+p, span, label {
+    color: #334155;
+}
+
+.dm-accent-title {
+    background: linear-gradient(90deg, #2563EB 0%, #0D9488 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    font-weight: 800;
+}
+
+/* Info/Warning/Success callout overrides */
+div[data-testid="stAlert"] {
+    border-radius: 8px !important;
+}
+
+/* Chat Messages */
+div[data-testid="stChatMessage"] {
+    background-color: #FFFFFF !important;
+    border: 1px solid #E2E8F0 !important;
+    border-radius: 12px !important;
+    color: #0F172A !important;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03) !important;
+}
+
+/* Code Snippets */
+code {
+    background-color: #F1F5F9 !important;
+    color: #2563EB !important;
+    border: 1px solid #E2E8F0 !important;
+    border-radius: 4px !important;
+    padding: 2px 6px !important;
+    font-size: 13px !important;
+}
+
+/* Radio & Checkbox Labels */
+div[data-testid="stRadio"] label, div[data-testid="stCheckbox"] label {
+    color: #1E293B !important;
+    font-weight: 500 !important;
+}
+
+/* Tabs */
+button[data-baseweb="tab"] {
+    color: #64748B !important;
+}
+
+button[data-baseweb="tab"][aria-selected="true"] {
+    color: #2563EB !important;
+    border-bottom-color: #2563EB !important;
+    font-weight: 700 !important;
+}

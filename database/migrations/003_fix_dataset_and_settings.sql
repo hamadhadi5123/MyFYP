@@ -1,0 +1,9 @@
+-- Migration 003: Fix dataset metadata columns and user settings columns
+ALTER TABLE datasets ADD COLUMN name TEXT NOT NULL DEFAULT '';
+ALTER TABLE datasets ADD COLUMN original_filename TEXT NOT NULL DEFAULT '';
+ALTER TABLE datasets ADD COLUMN filename TEXT NOT NULL DEFAULT '';
+ALTER TABLE datasets ADD COLUMN file_size INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE user_settings ADD COLUMN default_autonomy_level INTEGER NOT NULL DEFAULT 2;
+ALTER TABLE user_settings ADD COLUMN autonomy_level INTEGER NOT NULL DEFAULT 2;
+ALTER TABLE user_settings ADD COLUMN autonomy_mode TEXT NOT NULL DEFAULT 'adaptive';
+ALTER TABLE attempts ADD COLUMN evidence_type TEXT NOT NULL DEFAULT 'independent_attempt';
