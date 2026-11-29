@@ -7,7 +7,8 @@ class-wide S1-S6 skill mastery, and diagnostic question bank rubric inspection.
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QFrame, QGridLayout, QTableWidget, QTableWidgetItem,
-    QTabWidget, QHeaderView, QScrollArea, QProgressBar, QComboBox
+    QTabWidget, QHeaderView, QScrollArea, QProgressBar, QComboBox,
+    QTextEdit
 )
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
@@ -159,6 +160,58 @@ class InstructorScreen(QWidget):
 
         self.tabs.addTab(tab_qb, "📝 Question Bank & Rubrics")
 
+        # Tab 4: Curriculum & Pedagogical Explanations (S1–S6)
+        tab_curr = QWidget()
+        curr_layout = QVBoxLayout(tab_curr)
+        curr_layout.setContentsMargins(16, 16, 16, 16)
+        curr_layout.setSpacing(12)
+
+        curr_ctrl_row = QHBoxLayout()
+        curr_ctrl_row.addWidget(QLabel("<b>Target Curriculum Skill:</b>"))
+        self.curr_skill_combo = QComboBox()
+        self.curr_skill_combo.addItems([
+            "S1: Missing Values Identification & Imputation",
+            "S2: Deduplication & Data Integrity",
+            "S3: Datatype Standardization & Parsing",
+            "S4: GroupBy Aggregation & Segment Analysis",
+            "S5: Outlier Detection & Threshold Filtering",
+            "S6: Min-Max Feature Normalization & Scaling"
+        ])
+        self.curr_skill_combo.setFixedWidth(420)
+        self.curr_skill_combo.currentIndexChanged.connect(self.refresh_curriculum_view)
+        curr_ctrl_row.addWidget(self.curr_skill_combo)
+        curr_ctrl_row.addStretch()
+        curr_layout.addLayout(curr_ctrl_row)
+
+        curr_info = QLabel("📖 <i>Review the 5 cognitive perspectives presented to learners across algorithmic, mathematical, analogical, visual, and causal modalities.</i>")
+        curr_info.setProperty("class", "muted")
+        curr_info.setStyleSheet("font-size: 12px; margin-bottom: 4px;")
+        curr_layout.addWidget(curr_info)
+
+        # Inner Tab Widget for the 5 Cognitive Perspectives
+        self.modality_tabs = QTabWidget()
+        self.mod_views = {}
+        modalities = [
+            ("procedural", "⚙️ Procedural (Code & Logic)"),
+            ("formulaic", "📐 Formulaic (Mathematical)"),
+            ("analogical", "💡 Analogical (Real-World Metaphor)"),
+            ("visual", "👁️ Visual (Tabular Structures)"),
+            ("causal", "🎯 Causal (Domain Consequence)")
+        ]
+        for mod_key, mod_title in modalities:
+            mod_page = QWidget()
+            mp_layout = QVBoxLayout(mod_page)
+            mp_layout.setContentsMargins(12, 12, 12, 12)
+            txt_edit = QTextEdit()
+            txt_edit.setReadOnly(True)
+            txt_edit.setStyleSheet("font-size: 13px; line-height: 1.5; padding: 10px;")
+            mp_layout.addWidget(txt_edit)
+            self.mod_views[mod_key] = txt_edit
+            self.modality_tabs.addTab(mod_page, mod_title)
+
+        curr_layout.addWidget(self.modality_tabs, stretch=1)
+        self.tabs.addTab(tab_curr, "📚 Curriculum & Explanations (S1–S6)")
+
         main_layout.addWidget(self.tabs, stretch=1)
 
     def _create_kpi_card(self, title: str, value: str, subtext: str, accent_color: str) -> QFrame:
@@ -218,6 +271,9 @@ class InstructorScreen(QWidget):
 
             # Update Question Bank View
             self.refresh_question_bank_view()
+
+            # Update Curriculum & Explanations View
+            self.refresh_curriculum_view()
 
         except Exception as ex:
             import logging
@@ -316,3 +372,17 @@ class InstructorScreen(QWidget):
             self.qb_scroll_layout.addWidget(card)
 
         self.qb_scroll_layout.addStretch()
+
+    def refresh_curriculum_view(self):
+        """Fetch and display the 5 cognitive modality explanations for the selected skill."""
+        try:
+            skill_text = self.curr_skill_combo.currentText()
+            skill_code = skill_text.split(":")[0].strip() if ":" in skill_text else "S1"
+            deck_data = self.service.get_explanation_deck(skill_code)
+            cards = deck_data.get("deck", {})
+            for mod_key, txt_edit in self.mod_views.items():
+                content = cards.get(mod_key, "No explanation available.")
+                txt_edit.setMarkdown(content)
+        except Exception as ex:
+            import logging
+            logging.getLogger(__name__).warning("Error refreshing curriculum view: %s", ex)

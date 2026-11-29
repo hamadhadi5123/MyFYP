@@ -231,8 +231,8 @@ class MainWindow(QMainWindow):
         elif role == "instructor":
             self.role_lbl.setText("Instructor | Faculty")
             self.role_lbl.setStyleSheet("color: #38BDF8; font-weight: 700; font-size: 11px;")
-            # Instructor sees: Faculty Portal, Datasets Preview, Copilot Preview, Explanation Deck, Settings
-            instructor_keys = {"instructor", "datasets", "copilot", "deck", "settings"}
+            # Instructor sees: Faculty Portal (Cohort, Skills, Question Bank, Curriculum Deck), Copilot Preview, Datasets, Settings
+            instructor_keys = {"instructor", "copilot", "datasets", "settings"}
             for k, btn in self.nav_buttons.items():
                 if k in instructor_keys:
                     btn.show()
