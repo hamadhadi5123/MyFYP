@@ -90,7 +90,7 @@ class Sidebar(QWidget):
         self._user_label.setWordWrap(True)
         layout.addWidget(self._user_label)
 
-        self._version_label = QLabel("DataMind v1.0")
+        self._version_label = QLabel("DataMind v2.0")
         self._version_label.setObjectName("muted")
         self._version_label.setAlignment(Qt.AlignmentFlag.AlignLeft)
         layout.addWidget(self._version_label)

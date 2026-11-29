@@ -257,6 +257,16 @@ QLabel.noticeBadge {
     border: 1px solid #334155;
 }
 
+QLabel.versionBadge {
+    background-color: #1E293B;
+    color: #818CF8;
+    font-size: 10px;
+    font-weight: 800;
+    border-radius: 4px;
+    padding: 2px 6px;
+    border: 1px solid #334155;
+}
+
 QFrame#profileBox {
     background-color: #0E1626;
     border: 1.5px solid #1E293B;
@@ -1100,6 +1110,16 @@ QLabel.noticeBadge {
     padding: 5px 10px;
     border-radius: 6px;
     font-weight: 600;
+    border: 1px solid #C7D2FE;
+}
+
+QLabel.versionBadge {
+    background-color: #EEF2FF;
+    color: #4F46E5;
+    font-size: 10px;
+    font-weight: 800;
+    border-radius: 4px;
+    padding: 2px 6px;
     border: 1px solid #C7D2FE;
 }
 
