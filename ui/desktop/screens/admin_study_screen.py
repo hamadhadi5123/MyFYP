@@ -231,13 +231,36 @@ class AdminStudyScreen(QWidget):
             logging.getLogger(__name__).warning("Error refreshing users table: %s", e)
 
     def handle_role_change(self, user_id: int, user_name: str, new_role: str):
-        confirm = QMessageBox.question(
-            self,
-            "Confirm Role Change",
-            f"Are you sure you want to change the role of '{user_name}' to {new_role.upper()}?",
-            QMessageBox.Yes | QMessageBox.No
+        msgBox = QMessageBox(self)
+        msgBox.setWindowTitle("Confirm Role Change")
+        msgBox.setText(f"Are you sure you want to change the role of '{user_name}' to {new_role.upper()}?")
+        msgBox.setIcon(QMessageBox.Question)
+        
+        # High-Contrast Executive Buttons
+        yes_btn = msgBox.addButton("Yes", QMessageBox.YesRole)
+        no_btn = msgBox.addButton("No", QMessageBox.NoRole)
+        
+        yes_btn.setStyleSheet(
+            "QPushButton {"
+            "   background-color: #4F46E5; color: #FFFFFF; font-weight: 800; font-size: 13px; "
+            "   border-radius: 6px; border: 1.5px solid #818CF8; min-width: 80px; min-height: 28px; padding: 4px 16px;"
+            "}"
+            "QPushButton:hover { background-color: #4338CA; border-color: #A5B4FC; }"
+            "QPushButton:pressed { background-color: #3730A3; }"
         )
-        if confirm == QMessageBox.Yes:
+        no_btn.setStyleSheet(
+            "QPushButton {"
+            "   background-color: #1E293B; color: #F8FAFC; font-weight: 700; font-size: 13px; "
+            "   border-radius: 6px; border: 1.5px solid #475569; min-width: 80px; min-height: 28px; padding: 4px 16px;"
+            "}"
+            "QPushButton:hover { background-color: #334155; color: #FFFFFF; }"
+            "QPushButton:pressed { background-color: #0F172A; }"
+        )
+        yes_btn.setCursor(Qt.PointingHandCursor)
+        no_btn.setCursor(Qt.PointingHandCursor)
+        
+        msgBox.exec()
+        if msgBox.clickedButton() == yes_btn:
             ok, msg = self.service.update_user_role(user_id, new_role)
             if ok:
                 QMessageBox.information(self, "Success", msg)

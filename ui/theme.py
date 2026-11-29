@@ -166,7 +166,68 @@ QLabel.sectionHeader {
     color: #FFFFFF;
 }
 
-/* Buttons */
+/* Buttons (Dark Theme) */
+QPushButton {
+    background-color: #1E293B;
+    color: #F8FAFC;
+    border: 1.5px solid #334155;
+    border-radius: 7px;
+    padding: 8px 20px;
+    font-weight: 700;
+    font-size: 13px;
+    min-width: 75px;
+    min-height: 26px;
+}
+
+QPushButton:hover {
+    background-color: #2D3E5B;
+    border-color: #4F46E5;
+    color: #FFFFFF;
+}
+
+QPushButton:pressed {
+    background-color: #0F172A;
+    border-color: #38BDF8;
+}
+
+QPushButton:focus {
+    border-color: #6366F1;
+}
+
+/* QMessageBox & Dialog Specific Styling (Dark Theme) */
+QMessageBox {
+    background-color: #0A0F1D;
+    color: #F8FAFC;
+}
+
+QMessageBox QLabel {
+    color: #F8FAFC;
+    font-size: 13px;
+    background-color: transparent;
+}
+
+QMessageBox QPushButton {
+    background-color: #1E293B;
+    color: #FFFFFF;
+    border: 1.5px solid #4F46E5;
+    border-radius: 6px;
+    padding: 6px 22px;
+    font-weight: 700;
+    font-size: 13px;
+    min-width: 80px;
+    min-height: 28px;
+}
+
+QMessageBox QPushButton:hover {
+    background-color: #4F46E5;
+    border-color: #818CF8;
+    color: #FFFFFF;
+}
+
+QMessageBox QPushButton:pressed {
+    background-color: #3730A3;
+}
+
 QPushButton.primaryBtn {
     background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #4F46E5, stop:1 #6366F1);
     color: #FFFFFF;
@@ -754,6 +815,66 @@ QLabel.sectionHeader {
 }
 
 /* Buttons */
+QPushButton {
+    background-color: #F1F5F9;
+    color: #0F172A;
+    border: 1px solid #CBD5E1;
+    border-radius: 7px;
+    padding: 8px 20px;
+    font-weight: 700;
+    font-size: 13px;
+    min-width: 75px;
+    min-height: 26px;
+}
+
+QPushButton:hover {
+    background-color: #E2E8F0;
+    border-color: #94A3B8;
+    color: #0F172A;
+}
+
+QPushButton:pressed {
+    background-color: #CBD5E1;
+}
+
+QPushButton:focus {
+    border-color: #4F46E5;
+}
+
+/* QMessageBox & Dialog Specific Styling (Light Theme) */
+QMessageBox {
+    background-color: #FFFFFF;
+    color: #0F172A;
+}
+
+QMessageBox QLabel {
+    color: #0F172A;
+    font-size: 13px;
+    background-color: transparent;
+}
+
+QMessageBox QPushButton {
+    background-color: #F8FAFC;
+    color: #0F172A;
+    border: 1.5px solid #CBD5E1;
+    border-radius: 6px;
+    padding: 6px 22px;
+    font-weight: 700;
+    font-size: 13px;
+    min-width: 80px;
+    min-height: 28px;
+}
+
+QMessageBox QPushButton:hover {
+    background-color: #4F46E5;
+    border-color: #4338CA;
+    color: #FFFFFF;
+}
+
+QMessageBox QPushButton:pressed {
+    background-color: #3730A3;
+}
+
 QPushButton.primaryBtn {
     background-color: #4F46E5;
     color: #FFFFFF;
