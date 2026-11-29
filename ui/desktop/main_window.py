@@ -24,6 +24,7 @@ from ui.desktop.screens.datasets_screen import DatasetsScreen
 from ui.desktop.screens.assessments_screen import AssessmentsScreen
 from ui.desktop.screens.progress_screen import ProgressScreen
 from ui.desktop.screens.admin_study_screen import AdminStudyScreen
+from ui.desktop.screens.instructor_screen import InstructorScreen
 from ui.desktop.screens.settings_screen import SettingsScreen
 
 
@@ -101,6 +102,7 @@ class MainWindow(QMainWindow):
             ("datasets", "📁  Datasets Manager"),
             ("assessments", "📝  Assessments"),
             ("progress", "📈  Learning Curves"),
+            ("instructor", "👨‍🏫  Faculty Portal"),
             ("admin", "🔬  Research & Study"),
             ("settings", "⚙️  Settings"),
         ]
@@ -114,9 +116,11 @@ class MainWindow(QMainWindow):
             sidebar_layout.addWidget(btn)
             self.nav_buttons[screen_key] = btn
 
-        # Admin button is restricted and hidden by default
+        # Admin and Instructor buttons are role-restricted and hidden by default
         if "admin" in self.nav_buttons:
             self.nav_buttons["admin"].hide()
+        if "instructor" in self.nav_buttons:
+            self.nav_buttons["instructor"].hide()
 
         sidebar_layout.addStretch()
 
@@ -160,6 +164,7 @@ class MainWindow(QMainWindow):
         self.screen_assessments = AssessmentsScreen(self.service)
         self.screen_progress = ProgressScreen(self.service)
         self.screen_admin = AdminStudyScreen(self.service)
+        self.screen_instructor = InstructorScreen(self.service)
         self.screen_settings = SettingsScreen(self.service)
 
         self.stack.addWidget(self.screen_login)        # Index 0
@@ -170,7 +175,8 @@ class MainWindow(QMainWindow):
         self.stack.addWidget(self.screen_assessments)  # Index 5
         self.stack.addWidget(self.screen_progress)     # Index 6
         self.stack.addWidget(self.screen_admin)        # Index 7
-        self.stack.addWidget(self.screen_settings)     # Index 8
+        self.stack.addWidget(self.screen_instructor)   # Index 8
+        self.stack.addWidget(self.screen_settings)     # Index 9
 
         root_layout.addWidget(self.stack, stretch=1)
 
@@ -202,25 +208,42 @@ class MainWindow(QMainWindow):
         self.current_user["role"] = role
 
         arm = user_dict.get("study_arm", "treatment").title()
-
         self.user_lbl.setText(name)
+
+        # -------------------------------------------------------------
+        # Dynamic Role-Based Navigation & Screen Layout
+        # -------------------------------------------------------------
         if role == "admin":
             self.role_lbl.setText("Admin | System Superuser")
             self.role_lbl.setStyleSheet("color: #F59E0B; font-weight: 700; font-size: 11px;")
-            if "admin" in self.nav_buttons:
-                self.nav_buttons["admin"].show()
+            # Superadmin has full visibility across all portals
+            for btn in self.nav_buttons.values():
+                btn.show()
+            self.navigate_to("dashboard")
+
         elif role == "instructor":
             self.role_lbl.setText("Instructor | Faculty")
             self.role_lbl.setStyleSheet("color: #38BDF8; font-weight: 700; font-size: 11px;")
-            if "admin" in self.nav_buttons:
-                self.nav_buttons["admin"].hide()
+            # Instructor sees: Faculty Portal, Datasets, Copilot Preview, Explanation Deck, Settings
+            instructor_keys = {"instructor", "datasets", "copilot", "deck", "settings"}
+            for k, btn in self.nav_buttons.items():
+                if k in instructor_keys:
+                    btn.show()
+                else:
+                    btn.hide()
+            self.navigate_to("instructor")
+
         else:
             self.role_lbl.setText(f"Student | {arm}")
             self.role_lbl.setStyleSheet("color: #94A3B8; font-size: 11px;")
-            if "admin" in self.nav_buttons:
-                self.nav_buttons["admin"].hide()
-
-        self.navigate_to("dashboard")
+            # Student sees: Dashboard, Copilot Workspace, Explanation Deck, Datasets, Assessments, Learning Curves, Settings
+            student_keys = {"dashboard", "copilot", "deck", "datasets", "assessments", "progress", "settings"}
+            for k, btn in self.nav_buttons.items():
+                if k in student_keys:
+                    btn.show()
+                else:
+                    btn.hide()
+            self.navigate_to("dashboard")
 
     def on_profile_updated(self, new_name: str):
         self.user_lbl.setText(new_name)
@@ -235,6 +258,8 @@ class MainWindow(QMainWindow):
         self.role_lbl.setStyleSheet("color: #94A3B8; font-size: 11px;")
         if "admin" in self.nav_buttons:
             self.nav_buttons["admin"].hide()
+        if "instructor" in self.nav_buttons:
+            self.nav_buttons["instructor"].hide()
         self.screen_login.reset_form()
         self.sidebar.hide()
         self.stack.setCurrentIndex(0)
@@ -244,13 +269,16 @@ class MainWindow(QMainWindow):
         if ":" in screen_key:
             screen_key, sub_arg = screen_key.split(":", 1)
 
-        # RBAC Navigation Guard: Only superadmin can access admin panel
+        # RBAC Navigation Guard
         curr_user = getattr(self, "current_user", None) or self.service.get_current_user() or {}
         curr_email = (curr_user.get("email", "") or "").strip().lower()
         curr_role = str(curr_user.get("role", "student") or "student").lower()
         is_admin = (curr_email == "muhammadhamadasghar@gmail.com" or curr_role == "admin")
+        is_instructor = (is_admin or curr_role == "instructor")
 
         if screen_key == "admin" and not is_admin:
+            screen_key = "instructor" if is_instructor else "dashboard"
+        elif screen_key == "instructor" and not is_instructor:
             screen_key = "dashboard"
 
         mapping = {
@@ -261,7 +289,8 @@ class MainWindow(QMainWindow):
             "assessments": (5, self.screen_assessments),
             "progress": (6, self.screen_progress),
             "admin": (7, self.screen_admin),
-            "settings": (8, self.screen_settings),
+            "instructor": (8, self.screen_instructor),
+            "settings": (9, self.screen_settings),
         }
         if screen_key in mapping:
             idx, screen = mapping[screen_key]

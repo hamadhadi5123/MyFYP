@@ -118,3 +118,18 @@ def test_app_service_rbac_authorization(test_db):
         "study_arm": "treatment"
     })
     assert svc.get_current_user()["role"] == "admin"
+
+
+def test_instructor_cohort_analytics(test_db):
+    repo = UserRepository(test_db)
+    repo.create_user("Student One", "s1@test.com", "h", "s")
+    repo.create_user("Student Two", "s2@test.com", "h", "s")
+
+    svc = AppService(db_path=":memory:")
+    svc._mem_conn = test_db
+
+    analytics = svc.get_instructor_cohort_analytics()
+    assert analytics["total_students"] >= 2
+    assert "skills_breakdown" in analytics
+    assert len(analytics["skills_breakdown"]) == 6
+    assert "student_roster" in analytics

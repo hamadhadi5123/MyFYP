@@ -1051,3 +1051,118 @@ class AppService:
             return False
         finally:
             self._close_conn_if_needed(conn)
+
+    def get_instructor_cohort_analytics(self) -> Dict[str, Any]:
+        """Aggregate student cohort performance and at-risk metrics for instructors and faculty."""
+        conn = self.get_connection()
+        try:
+            cur = conn.cursor()
+            # Check if attempts table exists
+            has_attempts = False
+            try:
+                cur.execute("SELECT 1 FROM attempts LIMIT 1")
+                has_attempts = True
+            except sqlite3.OperationalError:
+                has_attempts = False
+
+            # 1. Enrolled students
+            cur.execute("SELECT id, full_name, email, study_arm FROM users WHERE role = 'student'")
+            students = cur.fetchall()
+
+            student_stats = []
+            at_risk_count = 0
+            total_attempts = 0
+
+            for s in students:
+                s_id = s["id"]
+                tot_att, succ_rate, avg_lvl = 0, 0.0, 0.0
+                if has_attempts:
+                    try:
+                        cur.execute("""
+                            SELECT 
+                                COUNT(id) as total_attempts,
+                                COALESCE(AVG(actual_outcome), 0.0) as success_rate,
+                                COALESCE(AVG(autonomy_level), 0.0) as avg_level
+                            FROM attempts
+                            WHERE user_id = ?
+                        """, (s_id,))
+                        att_row = cur.fetchone()
+                        if att_row:
+                            tot_att = att_row["total_attempts"]
+                            succ_rate = round(att_row["success_rate"] * 100, 1)
+                            avg_lvl = round(att_row["avg_level"], 1)
+                    except Exception:
+                        pass
+
+                total_attempts += tot_att
+                # At-risk: either >= 2 attempts with success rate < 50%, or 0 attempts
+                is_at_risk = (tot_att >= 2 and succ_rate < 50.0) or (tot_att == 0)
+                if is_at_risk:
+                    at_risk_count += 1
+
+                student_stats.append({
+                    "id": s_id,
+                    "name": s["full_name"],
+                    "email": s["email"],
+                    "study_arm": s["study_arm"],
+                    "total_attempts": tot_att,
+                    "success_rate": succ_rate,
+                    "avg_level": avg_lvl,
+                    "is_at_risk": is_at_risk
+                })
+
+            # 2. Class-wide Core Skills Performance (S1 - S6)
+            skill_rows = {}
+            if has_attempts:
+                try:
+                    cur.execute("""
+                        SELECT 
+                            skill_id,
+                            COUNT(id) as total_attempts,
+                            COALESCE(AVG(actual_outcome), 0.0) as skill_success_rate,
+                            COALESCE(AVG(autonomy_level), 0.0) as skill_avg_level
+                        FROM attempts
+                        GROUP BY skill_id
+                    """)
+                    skill_rows = {r["skill_id"]: r for r in cur.fetchall()}
+                except Exception:
+                    pass
+
+            skill_analytics = []
+            skill_names = {
+                1: ("S1", "Missing Value Imputation"),
+                2: ("S2", "Outlier Detection & IQR"),
+                3: ("S3", "Correlation vs Causation"),
+                4: ("S4", "Encoding Categorical Variables"),
+                5: ("S5", "Train-Test Split & Leakage"),
+                6: ("S6", "Feature Scaling & Normalization")
+            }
+            for sid, (code, sname) in skill_names.items():
+                sdata = skill_rows.get(sid)
+                skill_analytics.append({
+                    "id": sid,
+                    "code": code,
+                    "name": sname,
+                    "total_attempts": sdata["total_attempts"] if sdata else 0,
+                    "success_rate": round(sdata["skill_success_rate"] * 100, 1) if sdata else 0.0,
+                    "avg_level": round(sdata["skill_avg_level"], 1) if sdata else 0.0
+                })
+
+            class_avg_competence = round(
+                sum(s["success_rate"] for s in student_stats) / max(len(student_stats), 1), 1
+            )
+            class_avg_level = round(
+                sum(s["avg_level"] for s in student_stats) / max(len(student_stats), 1), 1
+            )
+
+            return {
+                "total_students": len(students),
+                "total_attempts": total_attempts,
+                "at_risk_count": at_risk_count,
+                "class_avg_competence": class_avg_competence,
+                "class_avg_level": class_avg_level,
+                "student_roster": student_stats,
+                "skills_breakdown": skill_analytics
+            }
+        finally:
+            self._close_conn_if_needed(conn)

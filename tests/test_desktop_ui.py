@@ -164,6 +164,25 @@ def test_main_window_and_navigation():
     window.navigate_to("admin")
     assert window.stack.currentIndex() == 1  # Redirected / blocked to dashboard
 
+    # Test instructor RBAC: instructor lands on instructor portal and cannot access admin screen
+    uid_inst = repo.create_user(
+        full_name="Faculty Instructor",
+        email="instructor@datamind.edu",
+        password_hash="hash",
+        password_salt="salt"
+    )
+    repo.update_role(uid_inst, "instructor")
+    window.on_login_successful({
+        "id": uid_inst,
+        "full_name": "Faculty Instructor",
+        "email": "instructor@datamind.edu",
+        "role": "instructor",
+        "study_arm": "treatment"
+    })
+    assert window.stack.currentIndex() == 8  # Landed on instructor portal
+    window.navigate_to("admin")
+    assert window.stack.currentIndex() == 8  # Blocked from admin, stayed on instructor portal
+
     # Test logout
     window.handle_logout()
     assert window.stack.currentIndex() == 0
