@@ -328,6 +328,55 @@ QLineEdit:disabled, QTextEdit:disabled {
     color: #64748B;
 }
 
+/* Context Menus & Dropdown Popups (Right-click menu: Cut, Copy, Paste, Select All) */
+QMenu {
+    background-color: #0F172A;
+    color: #F8FAFC;
+    border: 1.5px solid #334155;
+    border-radius: 8px;
+    padding: 6px 4px;
+}
+
+QMenu::item {
+    background-color: transparent;
+    color: #F8FAFC;
+    padding: 7px 28px 7px 22px;
+    border-radius: 5px;
+    font-size: 13px;
+    font-weight: 500;
+}
+
+QMenu::item:selected {
+    background-color: #4F46E5;
+    color: #FFFFFF;
+    font-weight: 700;
+}
+
+QMenu::item:disabled {
+    color: #64748B;
+    background-color: transparent;
+}
+
+QMenu::separator {
+    height: 1px;
+    background-color: #1E293B;
+    margin: 4px 6px;
+}
+
+QMenu::icon {
+    padding-left: 6px;
+}
+
+QMenuBar {
+    background-color: #0A0F1D;
+    color: #F8FAFC;
+}
+
+QMenuBar::item:selected {
+    background-color: #1E293B;
+    color: #FFFFFF;
+}
+
 /* Code Editor Specific */
 QPlainTextEdit.codeEditor {
     font-family: "Cascadia Code", "Consolas", "Courier New", monospace;
@@ -966,6 +1015,55 @@ QLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus {
 QLineEdit:disabled, QTextEdit:disabled {
     background-color: #F1F5F9;
     color: #94A3B8;
+}
+
+/* Context Menus & Dropdown Popups (Light Theme) */
+QMenu {
+    background-color: #FFFFFF;
+    color: #0F172A;
+    border: 1.5px solid #CBD5E1;
+    border-radius: 8px;
+    padding: 6px 4px;
+}
+
+QMenu::item {
+    background-color: transparent;
+    color: #0F172A;
+    padding: 7px 28px 7px 22px;
+    border-radius: 5px;
+    font-size: 13px;
+    font-weight: 500;
+}
+
+QMenu::item:selected {
+    background-color: #EEF2FF;
+    color: #4F46E5;
+    font-weight: 700;
+}
+
+QMenu::item:disabled {
+    color: #94A3B8;
+    background-color: transparent;
+}
+
+QMenu::separator {
+    height: 1px;
+    background-color: #E2E8F0;
+    margin: 4px 6px;
+}
+
+QMenu::icon {
+    padding-left: 6px;
+}
+
+QMenuBar {
+    background-color: #FFFFFF;
+    color: #0F172A;
+}
+
+QMenuBar::item:selected {
+    background-color: #F1F5F9;
+    color: #0F172A;
 }
 
 /* Code Editor Specific */

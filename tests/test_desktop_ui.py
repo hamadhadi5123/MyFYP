@@ -32,6 +32,10 @@ def test_theme_stylesheets():
     assert "#0B0F19" in dark_qss or "#0F172A" in dark_qss
     assert "#F8FAFC" in light_qss
     assert "QPushButton" in dark_qss
+    assert "QMenu" in dark_qss
+    assert "QMenu" in light_qss
+    assert "QMessageBox" in dark_qss
+    assert "QMessageBox" in light_qss
 
 
 def test_autonomy_dial_widget():
