@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt
 from services.app_service import AppService
 from services.trace import TraceLogger
+from ui.theme import is_dark_theme
 
 
 class AdminStudyScreen(QWidget):
@@ -71,11 +72,6 @@ class AdminStudyScreen(QWidget):
 
         # Tabs for User Management vs LLM Observability Traces
         self.tabs = QTabWidget()
-        self.tabs.setStyleSheet("""
-            QTabWidget::pane { border: 1.5px solid #223254; background: #0E1626; border-radius: 8px; }
-            QTabBar::tab { background: #162035; color: #94A3B8; padding: 10px 20px; font-weight: 700; border-top-left-radius: 6px; border-top-right-radius: 6px; margin-right: 4px; font-size: 12px; }
-            QTabBar::tab:selected { background: #223254; color: #FFFFFF; border-bottom: 3px solid #6366F1; }
-        """)
 
         # Tab 1: User & Role Management
         user_tab = QWidget()
@@ -240,6 +236,7 @@ class AdminStudyScreen(QWidget):
         yes_btn = msgBox.addButton("Yes", QMessageBox.YesRole)
         no_btn = msgBox.addButton("No", QMessageBox.NoRole)
         
+        dark = is_dark_theme()
         yes_btn.setStyleSheet(
             "QPushButton {"
             "   background-color: #4F46E5; color: #FFFFFF; font-weight: 800; font-size: 13px; "
@@ -248,14 +245,24 @@ class AdminStudyScreen(QWidget):
             "QPushButton:hover { background-color: #4338CA; border-color: #A5B4FC; }"
             "QPushButton:pressed { background-color: #3730A3; }"
         )
-        no_btn.setStyleSheet(
-            "QPushButton {"
-            "   background-color: #1E293B; color: #F8FAFC; font-weight: 700; font-size: 13px; "
-            "   border-radius: 6px; border: 1.5px solid #475569; min-width: 80px; min-height: 28px; padding: 4px 16px;"
-            "}"
-            "QPushButton:hover { background-color: #334155; color: #FFFFFF; }"
-            "QPushButton:pressed { background-color: #0F172A; }"
-        )
+        if dark:
+            no_btn.setStyleSheet(
+                "QPushButton {"
+                "   background-color: #1E293B; color: #F8FAFC; font-weight: 700; font-size: 13px; "
+                "   border-radius: 6px; border: 1.5px solid #475569; min-width: 80px; min-height: 28px; padding: 4px 16px;"
+                "}"
+                "QPushButton:hover { background-color: #334155; color: #FFFFFF; }"
+                "QPushButton:pressed { background-color: #0F172A; }"
+            )
+        else:
+            no_btn.setStyleSheet(
+                "QPushButton {"
+                "   background-color: #F1F5F9; color: #0F172A; font-weight: 700; font-size: 13px; "
+                "   border-radius: 6px; border: 1.5px solid #CBD5E1; min-width: 80px; min-height: 28px; padding: 4px 16px;"
+                "}"
+                "QPushButton:hover { background-color: #E2E8F0; color: #0F172A; border-color: #94A3B8; }"
+                "QPushButton:pressed { background-color: #CBD5E1; }"
+            )
         yes_btn.setCursor(Qt.PointingHandCursor)
         no_btn.setCursor(Qt.PointingHandCursor)
         

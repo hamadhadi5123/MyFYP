@@ -37,11 +37,11 @@ class InstructorScreen(QWidget):
 
         title = QLabel("👨‍🏫 Faculty & Instructor Portal")
         title.setProperty("class", "title")
-        title.setStyleSheet("font-size: 20px; font-weight: 800; color: #FFFFFF;")
+        title.setStyleSheet("font-size: 20px; font-weight: 800;")
 
         subtitle = QLabel("Cohort Analytics, At-Risk Student Detection & Question Bank Rubrics")
         subtitle.setProperty("class", "muted")
-        subtitle.setStyleSheet("color: #94A3B8; font-size: 13px;")
+        subtitle.setStyleSheet("font-size: 13px;")
 
         title_col.addWidget(title)
         title_col.addWidget(subtitle)
@@ -79,11 +79,6 @@ class InstructorScreen(QWidget):
         # Multi-Tab Analytics Container
         # -------------------------------------------------------------
         self.tabs = QTabWidget()
-        self.tabs.setStyleSheet("""
-            QTabWidget::pane { border: 1.5px solid #223254; background: #0E1626; border-radius: 8px; }
-            QTabBar::tab { background: #162035; color: #94A3B8; padding: 10px 22px; font-weight: 700; border-top-left-radius: 6px; border-top-right-radius: 6px; margin-right: 4px; font-size: 12px; }
-            QTabBar::tab:selected { background: #223254; color: #FFFFFF; border-bottom: 3px solid #6366F1; }
-        """)
 
         # Tab 1: Student Roster & At-Risk Status
         tab_roster = QWidget()
@@ -92,7 +87,8 @@ class InstructorScreen(QWidget):
         r_layout.setSpacing(12)
 
         roster_info = QLabel("<b>Student Learning Progress & At-Risk Telemetry:</b> (Real-time attempt outcomes and autonomy dial states)")
-        roster_info.setStyleSheet("color: #E2E8F0; font-size: 12px;")
+        roster_info.setProperty("class", "sectionHeader")
+        roster_info.setStyleSheet("font-size: 12px; margin-bottom: 2px;")
         r_layout.addWidget(roster_info)
 
         self.roster_table = QTableWidget()
@@ -120,7 +116,8 @@ class InstructorScreen(QWidget):
         sk_layout.setSpacing(14)
 
         sk_info = QLabel("<b>Class-Wide Performance Across Core Curricula Skills (S1 – S6):</b>")
-        sk_info.setStyleSheet("color: #E2E8F0; font-size: 13px; font-weight: 700; border: none; background: transparent;")
+        sk_info.setProperty("class", "sectionHeader")
+        sk_info.setStyleSheet("font-size: 13px; font-weight: 700;")
         sk_layout.addWidget(sk_info)
 
         self.skills_grid = QGridLayout()
@@ -166,22 +163,20 @@ class InstructorScreen(QWidget):
 
     def _create_kpi_card(self, title: str, value: str, subtext: str, accent_color: str) -> QFrame:
         card = QFrame()
-        card.setStyleSheet(
-            f"background-color: #0F172A; border: 1.5px solid #1E293B; border-left: 4px solid {accent_color}; "
-            "border-radius: 8px; padding: 12px 16px;"
-        )
+        card.setProperty("class", "kpiCard")
+        card.setStyleSheet(f"border-left: 4px solid {accent_color};")
         layout = QVBoxLayout(card)
         layout.setSpacing(4)
 
         t_lbl = QLabel(title)
-        t_lbl.setStyleSheet("color: #94A3B8; font-size: 11px; font-weight: 700; border: none; background: transparent;")
+        t_lbl.setProperty("class", "kpiTitle")
 
         v_lbl = QLabel(value)
-        v_lbl.setStyleSheet("color: #FFFFFF; font-size: 20px; font-weight: 800; border: none; background: transparent;")
+        v_lbl.setProperty("class", "kpiVal")
         card.val_label = v_lbl
 
         sub_lbl = QLabel(subtext)
-        sub_lbl.setStyleSheet("color: #64748B; font-size: 10px; border: none; background: transparent;")
+        sub_lbl.setProperty("class", "kpiSub")
 
         layout.addWidget(t_lbl)
         layout.addWidget(v_lbl)
@@ -240,14 +235,7 @@ class InstructorScreen(QWidget):
             col = idx % 2
 
             box = QFrame()
-            box.setObjectName("skillCardBox")
-            box.setStyleSheet("""
-                QFrame#skillCardBox {
-                    background-color: #111C35;
-                    border: 1.5px solid #22355A;
-                    border-radius: 8px;
-                }
-            """)
+            box.setProperty("class", "skillCardBox")
             box.setMinimumHeight(96)
             b_layout = QVBoxLayout(box)
             b_layout.setContentsMargins(16, 14, 16, 14)
@@ -255,26 +243,23 @@ class InstructorScreen(QWidget):
 
             h_row = QHBoxLayout()
             h_code = QLabel(f"<b>{sk['code']}:</b> {sk['name']}")
-            h_code.setStyleSheet("color: #FFFFFF; font-size: 13px; border: none; background: transparent; padding: 0px;")
+            h_code.setProperty("class", "skillCode")
             h_score = QLabel(f"<b>{sk['success_rate']}%</b>")
-            h_score.setStyleSheet("color: #38BDF8; font-size: 14px; font-weight: 800; border: none; background: transparent; padding: 0px;")
+            h_score.setProperty("class", "skillScore")
             h_row.addWidget(h_code)
             h_row.addStretch()
             h_row.addWidget(h_score)
             b_layout.addLayout(h_row)
 
             pbar = QProgressBar()
+            pbar.setProperty("class", "skillProgress")
             pbar.setValue(int(sk['success_rate']))
             pbar.setFixedHeight(8)
             pbar.setTextVisible(False)
-            pbar.setStyleSheet("""
-                QProgressBar { background-color: #0A0F1D; border-radius: 4px; border: none; }
-                QProgressBar::chunk { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #4F46E5, stop:1 #38BDF8); border-radius: 4px; }
-            """)
             b_layout.addWidget(pbar)
 
             meta_lbl = QLabel(f"Class Attempts: {sk['total_attempts']}  •  Average Assistance Dial: Level {sk['avg_level']}")
-            meta_lbl.setStyleSheet("color: #94A3B8; font-size: 11px; border: none; background: transparent; padding: 0px;")
+            meta_lbl.setProperty("class", "skillMeta")
             b_layout.addWidget(meta_lbl)
 
             self.skills_grid.addWidget(box, row, col)
@@ -291,42 +276,40 @@ class InstructorScreen(QWidget):
 
         for q in questions:
             card = QFrame()
-            card.setStyleSheet("background-color: #111C35; border: 1.5px solid #1E2E4E; border-radius: 8px; padding: 16px; margin-bottom: 8px;")
+            card.setProperty("class", "qbCard")
             c_layout = QVBoxLayout(card)
             c_layout.setSpacing(8)
 
             q_title = QLabel(f"<b>[{q.get('skill_code', 'SKILL')}] Item ID: {q.get('id', 'Q')}</b>")
-            q_title.setStyleSheet("color: #6366F1; font-size: 13px; border: none; background: transparent;")
+            q_title.setProperty("class", "qbTitle")
             c_layout.addWidget(q_title)
 
             prompt_text = q.get("question") or q.get("scenario") or "Assessment Question Prompt"
             q_prompt = QLabel(prompt_text)
             q_prompt.setWordWrap(True)
-            q_prompt.setStyleSheet("color: #FFFFFF; font-size: 12px; font-weight: 600; border: none; background: transparent;")
+            q_prompt.setProperty("class", "qbPrompt")
             c_layout.addWidget(q_prompt)
 
             # Options
             for o_idx, opt in enumerate(q.get("options", [])):
                 is_correct = (o_idx == q.get("correct_index", 0))
                 opt_lbl = QLabel(f"{'✓' if is_correct else '•'} {opt}")
-                color = "#34D399" if is_correct else "#94A3B8"
-                weight = "700" if is_correct else "400"
-                opt_lbl.setStyleSheet(f"color: {color}; font-weight: {weight}; font-size: 11px; margin-left: 12px; border: none; background: transparent;")
+                opt_lbl.setProperty("class", "qbOptionCorrect" if is_correct else "qbOption")
                 c_layout.addWidget(opt_lbl)
 
             # Rationale & Rubric Box
             rubric_box = QFrame()
-            rubric_box.setStyleSheet("background-color: #0A0F1D; border-left: 3px solid #F59E0B; border-radius: 4px; padding: 10px; margin-top: 6px;")
+            rubric_box.setProperty("class", "rubricBox")
             r_layout = QVBoxLayout(rubric_box)
             r_layout.setSpacing(4)
 
             r_title = QLabel("<b>Pedagogical Rationale & Diagnostic Rubric:</b>")
-            r_title.setStyleSheet("color: #F59E0B; font-size: 11px; border: none; background: transparent;")
+            r_title.setProperty("class", "rubricTitle")
             r_layout.addWidget(r_title)
 
             r_body = QLabel(q.get("rationale", "Standard isomorphic evaluation rationale."))
             r_body.setWordWrap(True)
-            r_body.setStyleSheet("color: #CBD5E1; font-size: 11px; border: none; background: transparent;")
+            r_body.setProperty("class", "rubricBody")
             r_layout.addWidget(r_body)
 
             c_layout.addWidget(rubric_box)

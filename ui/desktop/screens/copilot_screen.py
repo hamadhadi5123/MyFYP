@@ -17,6 +17,7 @@ import html
 from services.app_service import AppService, SKILL_MAP
 from ui.components.autonomy_dial_widget import AutonomyDialWidget
 from ui.components.worker import Worker
+from ui.theme import is_dark_theme
 
 
 class CopilotScreen(QWidget):
@@ -66,10 +67,7 @@ class CopilotScreen(QWidget):
         dial_card_layout.setContentsMargins(12, 12, 12, 12)
 
         self.dial_notice = QLabel("ℹ️ Scaffolding Dial Inactive (Active in Student Mode only)")
-        self.dial_notice.setStyleSheet(
-            "background-color: #1E293B; color: #94A3B8; font-size: 11px; padding: 5px 8px; "
-            "border-radius: 6px; font-weight: 600;"
-        )
+        self.dial_notice.setProperty("class", "noticeBadge")
         self.dial_notice.setAlignment(Qt.AlignCenter)
         self.dial_notice.hide()
         dial_card_layout.addWidget(self.dial_notice)
@@ -287,13 +285,22 @@ class CopilotScreen(QWidget):
 
         # Render User Message Card
         safe_q = html.escape(query).replace("\n", "<br>")
-        user_card_html = (
-            f"<div style='background-color: #1E1B4B; border: 1px solid #4338CA; border-radius: 8px; "
-            f"padding: 10px 14px; margin-bottom: 10px;'>"
-            f"<b style='color: #A5B4FC; font-size: 12px;'>👤 You:</b><br>"
-            f"<span style='color: #FFFFFF; font-size: 13px;'>{safe_q}</span>"
-            f"</div>"
-        )
+        if is_dark_theme():
+            user_card_html = (
+                f"<div style='background-color: #1E1B4B; border: 1px solid #4338CA; border-radius: 8px; "
+                f"padding: 10px 14px; margin-bottom: 10px;'>"
+                f"<b style='color: #A5B4FC; font-size: 12px;'>👤 You:</b><br>"
+                f"<span style='color: #FFFFFF; font-size: 13px;'>{safe_q}</span>"
+                f"</div>"
+            )
+        else:
+            user_card_html = (
+                f"<div style='background-color: #EEF2FF; border: 1px solid #C7D2FE; border-radius: 8px; "
+                f"padding: 10px 14px; margin-bottom: 10px;'>"
+                f"<b style='color: #4338CA; font-size: 12px;'>👤 You:</b><br>"
+                f"<span style='color: #1E1B4B; font-size: 13px;'>{safe_q}</span>"
+                f"</div>"
+            )
         self.chat_display.append(user_card_html)
         self.chat_input.clear()
         self.ask_btn.setEnabled(False)
@@ -320,25 +327,47 @@ class CopilotScreen(QWidget):
         modality = res.get("modality", "procedural").title()
 
         safe_resp = html.escape(resp_text).replace("\n", "<br>")
-        # Format code blocks cleanly inside card
-        safe_resp = safe_resp.replace("&lt;br&gt;```", "<br><pre style='background:#050811; padding:8px; border-radius:6px; color:#38BDF8;'>")
+        dark = is_dark_theme()
+        code_bg = "#050811" if dark else "#F1F5F9"
+        code_color = "#38BDF8" if dark else "#0284C7"
+        code_border = "#1E293B" if dark else "#CBD5E1"
+        safe_resp = safe_resp.replace(
+            "&lt;br&gt;```",
+            f"<br><pre style='background:{code_bg}; color:{code_color}; border:1px solid {code_border}; padding:8px; border-radius:6px;'>"
+        )
         safe_resp = safe_resp.replace("```&lt;br&gt;", "</pre><br>")
 
-        ai_card_html = (
-            f"<div style='background-color: #111827; border: 1px solid #374151; border-left: 4px solid #6366F1; "
-            f"border-radius: 8px; padding: 12px 16px; margin-bottom: 12px;'>"
-            f"<b style='color: #818CF8; font-size: 12px;'>🤖 DataMind Co-Pilot (Level {level} • {modality}):</b><br><br>"
-            f"<span style='color: #F8FAFC; font-size: 13px;'>{safe_resp}</span>"
-            f"</div>"
-        )
+        if dark:
+            ai_card_html = (
+                f"<div style='background-color: #111827; border: 1px solid #374151; border-left: 4px solid #6366F1; "
+                f"border-radius: 8px; padding: 12px 16px; margin-bottom: 12px;'>"
+                f"<b style='color: #818CF8; font-size: 12px;'>🤖 DataMind Co-Pilot (Level {level} • {modality}):</b><br><br>"
+                f"<span style='color: #F8FAFC; font-size: 13px;'>{safe_resp}</span>"
+                f"</div>"
+            )
+        else:
+            ai_card_html = (
+                f"<div style='background-color: #FFFFFF; border: 1.5px solid #E2E8F0; border-left: 4px solid #4F46E5; "
+                f"border-radius: 8px; padding: 12px 16px; margin-bottom: 12px;'>"
+                f"<b style='color: #4F46E5; font-size: 12px;'>🤖 DataMind Co-Pilot (Level {level} • {modality}):</b><br><br>"
+                f"<span style='color: #0F172A; font-size: 13px;'>{safe_resp}</span>"
+                f"</div>"
+            )
         self.chat_display.append(ai_card_html)
 
     def _on_tutor_error(self, err_msg: str):
-        err_html = (
-            f"<div style='background-color: #450A0A; border: 1px solid #DC2626; border-radius: 8px; padding: 10px; margin-bottom: 10px;'>"
-            f"<b style='color: #F87171;'>⚠️ Error:</b> <span style='color: #FECACA;'>{html.escape(err_msg)}</span>"
-            f"</div>"
-        )
+        if is_dark_theme():
+            err_html = (
+                f"<div style='background-color: #450A0A; border: 1px solid #DC2626; border-radius: 8px; padding: 10px; margin-bottom: 10px;'>"
+                f"<b style='color: #F87171;'>⚠️ Error:</b> <span style='color: #FECACA;'>{html.escape(err_msg)}</span>"
+                f"</div>"
+            )
+        else:
+            err_html = (
+                f"<div style='background-color: #FEF2F2; border: 1px solid #FCA5A5; border-radius: 8px; padding: 10px; margin-bottom: 10px;'>"
+                f"<b style='color: #DC2626;'>⚠️ Error:</b> <span style='color: #991B1B;'>{html.escape(err_msg)}</span>"
+                f"</div>"
+            )
         self.chat_display.append(err_html)
 
     def _on_tutor_finished(self):

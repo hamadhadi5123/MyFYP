@@ -108,6 +108,155 @@ QFrame.skillCard:hover {
     border-color: #3B82F6;
 }
 
+/* Faculty & Analytics Portal Components (Dark Theme) */
+QFrame.kpiCard {
+    background-color: #0F172A;
+    border: 1.5px solid #1E293B;
+    border-radius: 8px;
+    padding: 12px 16px;
+}
+
+QLabel.kpiTitle {
+    color: #94A3B8;
+    font-size: 11px;
+    font-weight: 700;
+    border: none;
+    background: transparent;
+}
+
+QLabel.kpiVal {
+    color: #FFFFFF;
+    font-size: 20px;
+    font-weight: 800;
+    border: none;
+    background: transparent;
+}
+
+QLabel.kpiSub {
+    color: #64748B;
+    font-size: 10px;
+    border: none;
+    background: transparent;
+}
+
+QFrame.skillCardBox {
+    background-color: #111C35;
+    border: 1.5px solid #22355A;
+    border-radius: 8px;
+}
+
+QLabel.skillCode {
+    color: #FFFFFF;
+    font-size: 13px;
+    font-weight: 700;
+    border: none;
+    background: transparent;
+    padding: 0px;
+}
+
+QLabel.skillScore {
+    color: #38BDF8;
+    font-size: 14px;
+    font-weight: 800;
+    border: none;
+    background: transparent;
+    padding: 0px;
+}
+
+QLabel.skillMeta {
+    color: #94A3B8;
+    font-size: 11px;
+    border: none;
+    background: transparent;
+    padding: 0px;
+}
+
+QProgressBar.skillProgress {
+    background-color: #0A0F1D;
+    border-radius: 4px;
+    border: none;
+}
+
+QProgressBar.skillProgress::chunk {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #4F46E5, stop:1 #38BDF8);
+    border-radius: 4px;
+}
+
+QFrame.qbCard {
+    background-color: #111C35;
+    border: 1.5px solid #1E2E4E;
+    border-radius: 8px;
+    padding: 16px;
+    margin-bottom: 8px;
+}
+
+QLabel.qbTitle {
+    color: #818CF8;
+    font-size: 13px;
+    font-weight: 700;
+    border: none;
+    background: transparent;
+}
+
+QLabel.qbPrompt {
+    color: #FFFFFF;
+    font-size: 12px;
+    font-weight: 600;
+    border: none;
+    background: transparent;
+}
+
+QLabel.qbOption {
+    color: #94A3B8;
+    font-size: 11px;
+    margin-left: 12px;
+    border: none;
+    background: transparent;
+}
+
+QLabel.qbOptionCorrect {
+    color: #34D399;
+    font-size: 11px;
+    font-weight: 700;
+    margin-left: 12px;
+    border: none;
+    background: transparent;
+}
+
+QFrame.rubricBox {
+    background-color: #0A0F1D;
+    border: 1px solid #1E293B;
+    border-left: 3px solid #F59E0B;
+    border-radius: 4px;
+    padding: 10px;
+    margin-top: 6px;
+}
+
+QLabel.rubricTitle {
+    color: #F59E0B;
+    font-size: 11px;
+    font-weight: 700;
+    border: none;
+    background: transparent;
+}
+
+QLabel.rubricBody {
+    color: #CBD5E1;
+    font-size: 11px;
+    border: none;
+    background: transparent;
+}
+
+QLabel.noticeBadge {
+    background-color: #1E293B;
+    color: #94A3B8;
+    font-size: 11px;
+    padding: 5px 10px;
+    border-radius: 6px;
+    font-weight: 600;
+    border: 1px solid #334155;
+}
+
 QFrame#profileBox {
     background-color: #0E1626;
     border: 1.5px solid #1E293B;
@@ -805,6 +954,155 @@ QFrame.skillCard:hover {
     border-color: #6366F1;
 }
 
+/* Faculty & Analytics Portal Components (Light Theme) */
+QFrame.kpiCard {
+    background-color: #FFFFFF;
+    border: 1.5px solid #E2E8F0;
+    border-radius: 8px;
+    padding: 12px 16px;
+}
+
+QLabel.kpiTitle {
+    color: #475569;
+    font-size: 11px;
+    font-weight: 700;
+    border: none;
+    background: transparent;
+}
+
+QLabel.kpiVal {
+    color: #0F172A;
+    font-size: 20px;
+    font-weight: 800;
+    border: none;
+    background: transparent;
+}
+
+QLabel.kpiSub {
+    color: #64748B;
+    font-size: 10px;
+    border: none;
+    background: transparent;
+}
+
+QFrame.skillCardBox {
+    background-color: #F8FAFC;
+    border: 1.5px solid #CBD5E1;
+    border-radius: 8px;
+}
+
+QLabel.skillCode {
+    color: #0F172A;
+    font-size: 13px;
+    font-weight: 700;
+    border: none;
+    background: transparent;
+    padding: 0px;
+}
+
+QLabel.skillScore {
+    color: #0284C7;
+    font-size: 14px;
+    font-weight: 800;
+    border: none;
+    background: transparent;
+    padding: 0px;
+}
+
+QLabel.skillMeta {
+    color: #475569;
+    font-size: 11px;
+    border: none;
+    background: transparent;
+    padding: 0px;
+}
+
+QProgressBar.skillProgress {
+    background-color: #E2E8F0;
+    border-radius: 4px;
+    border: 1px solid #CBD5E1;
+}
+
+QProgressBar.skillProgress::chunk {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #4F46E5, stop:1 #0284C7);
+    border-radius: 4px;
+}
+
+QFrame.qbCard {
+    background-color: #F8FAFC;
+    border: 1.5px solid #E2E8F0;
+    border-radius: 8px;
+    padding: 16px;
+    margin-bottom: 8px;
+}
+
+QLabel.qbTitle {
+    color: #4F46E5;
+    font-size: 13px;
+    font-weight: 700;
+    border: none;
+    background: transparent;
+}
+
+QLabel.qbPrompt {
+    color: #0F172A;
+    font-size: 12px;
+    font-weight: 600;
+    border: none;
+    background: transparent;
+}
+
+QLabel.qbOption {
+    color: #475569;
+    font-size: 11px;
+    margin-left: 12px;
+    border: none;
+    background: transparent;
+}
+
+QLabel.qbOptionCorrect {
+    color: #059669;
+    font-size: 11px;
+    font-weight: 700;
+    margin-left: 12px;
+    border: none;
+    background: transparent;
+}
+
+QFrame.rubricBox {
+    background-color: #FFFBEB;
+    border: 1px solid #FEF3C7;
+    border-left: 3px solid #D97706;
+    border-radius: 4px;
+    padding: 10px;
+    margin-top: 6px;
+}
+
+QLabel.rubricTitle {
+    color: #B45309;
+    font-size: 11px;
+    font-weight: 700;
+    border: none;
+    background: transparent;
+}
+
+QLabel.rubricBody {
+    color: #78350F;
+    font-size: 11px;
+    border: none;
+    background: transparent;
+}
+
+QLabel.noticeBadge {
+    background-color: #EEF2FF;
+    color: #4F46E5;
+    font-size: 11px;
+    padding: 5px 10px;
+    border-radius: 6px;
+    font-weight: 600;
+    border: 1px solid #C7D2FE;
+}
+
 QFrame#profileBox {
     background-color: #F8FAFC;
     border: 1.5px solid #E2E8F0;
@@ -1396,8 +1694,28 @@ QScrollBar::add-line, QScrollBar::sub-line {
 """
 
 
+CURRENT_THEME = "dark"
+
+
+def set_current_theme(theme_name: str):
+    """Set the active application theme name."""
+    global CURRENT_THEME
+    CURRENT_THEME = theme_name.lower()
+
+
+def get_current_theme() -> str:
+    """Return the active theme name ('dark' or 'light')."""
+    return CURRENT_THEME
+
+
+def is_dark_theme() -> bool:
+    """Return True if active theme is dark, False otherwise."""
+    return CURRENT_THEME == "dark"
+
+
 def get_stylesheet(theme_name: str = "dark") -> str:
     """Return application stylesheet for the given theme."""
+    set_current_theme(theme_name)
     if theme_name.lower() == "light":
         return LIGHT_THEME_QSS
     return DARK_THEME_QSS

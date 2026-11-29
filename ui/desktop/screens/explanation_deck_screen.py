@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, Signal
 from services.app_service import AppService, SKILL_MAP
 from learner.explanation_bandit import MODALITIES
+from ui.theme import is_dark_theme
 
 
 class ExplanationDeckScreen(QWidget):
@@ -139,16 +140,28 @@ class ExplanationDeckScreen(QWidget):
         down_btn = QPushButton("👎  Confusing (Penalize -1)")
         down_btn.setFixedHeight(42)
         down_btn.setCursor(Qt.PointingHandCursor)
-        down_btn.setStyleSheet(
-            "QPushButton {"
-            "   background-color: #1A2642; color: #F1F5F9; font-size: 13px; font-weight: 700; "
-            "   border-radius: 8px; border: 1.5px solid #334155; padding: 0 20px; text-align: center;"
-            "}"
-            "QPushButton:hover {"
-            "   background-color: #24355C; color: #FFFFFF; border-color: #F87171;"
-            "}"
-            "QPushButton:pressed { background-color: #0F172A; }"
-        )
+        if is_dark_theme():
+            down_btn.setStyleSheet(
+                "QPushButton {"
+                "   background-color: #1A2642; color: #F1F5F9; font-size: 13px; font-weight: 700; "
+                "   border-radius: 8px; border: 1.5px solid #334155; padding: 0 20px; text-align: center;"
+                "}"
+                "QPushButton:hover {"
+                "   background-color: #24355C; color: #FFFFFF; border-color: #F87171;"
+                "}"
+                "QPushButton:pressed { background-color: #0F172A; }"
+            )
+        else:
+            down_btn.setStyleSheet(
+                "QPushButton {"
+                "   background-color: #F1F5F9; color: #0F172A; font-size: 13px; font-weight: 700; "
+                "   border-radius: 8px; border: 1.5px solid #CBD5E1; padding: 0 20px; text-align: center;"
+                "}"
+                "QPushButton:hover {"
+                "   background-color: #FEE2E2; color: #DC2626; border-color: #FCA5A5;"
+                "}"
+                "QPushButton:pressed { background-color: #FECACA; }"
+            )
         down_btn.clicked.connect(lambda _, m=modality: self.handle_feedback(m, False))
         fb_row.addWidget(down_btn)
 

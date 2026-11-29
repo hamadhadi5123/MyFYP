@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, QAbstractTableModel, QModelIndex
 import pandas as pd
 from services.app_service import AppService
+from ui.theme import is_dark_theme
 
 
 class PandasTableModel(QAbstractTableModel):
@@ -160,11 +161,16 @@ class DatasetsScreen(QWidget):
         self.table_view.setModel(model)
         missing_count = int(df.isna().sum().sum())
         mem_kb = round(df.memory_usage().sum() / 1024, 1)
+        dark = is_dark_theme()
+        name_color = "#818CF8" if dark else "#4F46E5"
+        val_color = "#FFFFFF" if dark else "#0F172A"
+        warn_color = "#F59E0B" if dark else "#D97706"
+        info_color = "#38BDF8" if dark else "#0284C7"
         self.stats_lbl.setText(
-            f"Active: <b style='color:#818CF8;'>{name}</b>  •  "
-            f"<b style='color:#FFFFFF;'>{df.shape[0]}</b> rows × <b style='color:#FFFFFF;'>{df.shape[1]}</b> cols  •  "
-            f"Missing: <b style='color:#F59E0B;'>{missing_count}</b>  •  "
-            f"Memory: <b style='color:#38BDF8;'>{mem_kb} KB</b>"
+            f"Active: <b style='color:{name_color};'>{name}</b>  •  "
+            f"<b style='color:{val_color};'>{df.shape[0]}</b> rows × <b style='color:{val_color};'>{df.shape[1]}</b> cols  •  "
+            f"Missing: <b style='color:{warn_color};'>{missing_count}</b>  •  "
+            f"Memory: <b style='color:{info_color};'>{mem_kb} KB</b>"
         )
 
     def handle_upload(self):
