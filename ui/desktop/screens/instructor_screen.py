@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QTabWidget, QHeaderView, QScrollArea, QProgressBar, QComboBox
 )
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor
 from services.app_service import AppService
 from ui.pages.assessments import QUESTION_BANK, get_questions_for_phase
 
@@ -107,20 +108,28 @@ class InstructorScreen(QWidget):
         self.tabs.addTab(tab_roster, "👥 Student Cohort Roster")
 
         # Tab 2: Class-Wide Skill Mastery (S1-S6)
+        tab_skills_scroll = QScrollArea()
+        tab_skills_scroll.setWidgetResizable(True)
+        tab_skills_scroll.setFrameShape(QFrame.NoFrame)
+        tab_skills_scroll.setStyleSheet("background: transparent; border: none;")
+
         tab_skills = QWidget()
+        tab_skills.setStyleSheet("background: transparent;")
         sk_layout = QVBoxLayout(tab_skills)
         sk_layout.setContentsMargins(16, 16, 16, 16)
         sk_layout.setSpacing(14)
 
         sk_info = QLabel("<b>Class-Wide Performance Across Core Curricula Skills (S1 – S6):</b>")
-        sk_info.setStyleSheet("color: #E2E8F0; font-size: 12px;")
+        sk_info.setStyleSheet("color: #E2E8F0; font-size: 13px; font-weight: 700; border: none; background: transparent;")
         sk_layout.addWidget(sk_info)
 
         self.skills_grid = QGridLayout()
-        self.skills_grid.setSpacing(12)
+        self.skills_grid.setSpacing(14)
         sk_layout.addLayout(self.skills_grid)
         sk_layout.addStretch()
-        self.tabs.addTab(tab_skills, "📊 Class Skill Mastery (S1–S6)")
+
+        tab_skills_scroll.setWidget(tab_skills)
+        self.tabs.addTab(tab_skills_scroll, "📊 Class Skill Mastery (S1–S6)")
 
         # Tab 3: Question Bank & Rubric Inspector
         tab_qb = QWidget()
@@ -204,9 +213,9 @@ class InstructorScreen(QWidget):
 
                 status_item = QTableWidgetItem("⚠️ At-Risk" if s["is_at_risk"] else "✓ On Track")
                 if s["is_at_risk"]:
-                    status_item.setForeground(Qt.red)
+                    status_item.setForeground(QColor("#EF4444"))
                 else:
-                    status_item.setForeground(Qt.green)
+                    status_item.setForeground(QColor("#10B981"))
                 self.roster_table.setItem(row, 6, status_item)
 
             # Update Skills Grid
@@ -231,15 +240,24 @@ class InstructorScreen(QWidget):
             col = idx % 2
 
             box = QFrame()
-            box.setStyleSheet("background-color: #111C35; border: 1.5px solid #22355A; border-radius: 8px; padding: 14px;")
+            box.setObjectName("skillCardBox")
+            box.setStyleSheet("""
+                QFrame#skillCardBox {
+                    background-color: #111C35;
+                    border: 1.5px solid #22355A;
+                    border-radius: 8px;
+                }
+            """)
+            box.setMinimumHeight(96)
             b_layout = QVBoxLayout(box)
-            b_layout.setSpacing(6)
+            b_layout.setContentsMargins(16, 14, 16, 14)
+            b_layout.setSpacing(10)
 
             h_row = QHBoxLayout()
             h_code = QLabel(f"<b>{sk['code']}:</b> {sk['name']}")
-            h_code.setStyleSheet("color: #FFFFFF; font-size: 13px; border: none; background: transparent;")
+            h_code.setStyleSheet("color: #FFFFFF; font-size: 13px; border: none; background: transparent; padding: 0px;")
             h_score = QLabel(f"<b>{sk['success_rate']}%</b>")
-            h_score.setStyleSheet("color: #38BDF8; font-size: 14px; font-weight: 800; border: none; background: transparent;")
+            h_score.setStyleSheet("color: #38BDF8; font-size: 14px; font-weight: 800; border: none; background: transparent; padding: 0px;")
             h_row.addWidget(h_code)
             h_row.addStretch()
             h_row.addWidget(h_score)
@@ -256,7 +274,7 @@ class InstructorScreen(QWidget):
             b_layout.addWidget(pbar)
 
             meta_lbl = QLabel(f"Class Attempts: {sk['total_attempts']}  •  Average Assistance Dial: Level {sk['avg_level']}")
-            meta_lbl.setStyleSheet("color: #94A3B8; font-size: 11px; border: none; background: transparent;")
+            meta_lbl.setStyleSheet("color: #94A3B8; font-size: 11px; border: none; background: transparent; padding: 0px;")
             b_layout.addWidget(meta_lbl)
 
             self.skills_grid.addWidget(box, row, col)
@@ -277,18 +295,19 @@ class InstructorScreen(QWidget):
             c_layout = QVBoxLayout(card)
             c_layout.setSpacing(8)
 
-            q_title = QLabel(f"<b>[{q['skill_code']}] Item ID: {q['id']}</b>")
+            q_title = QLabel(f"<b>[{q.get('skill_code', 'SKILL')}] Item ID: {q.get('id', 'Q')}</b>")
             q_title.setStyleSheet("color: #6366F1; font-size: 13px; border: none; background: transparent;")
             c_layout.addWidget(q_title)
 
-            q_prompt = QLabel(q["scenario"])
+            prompt_text = q.get("question") or q.get("scenario") or "Assessment Question Prompt"
+            q_prompt = QLabel(prompt_text)
             q_prompt.setWordWrap(True)
             q_prompt.setStyleSheet("color: #FFFFFF; font-size: 12px; font-weight: 600; border: none; background: transparent;")
             c_layout.addWidget(q_prompt)
 
             # Options
-            for o_idx, opt in enumerate(q["options"]):
-                is_correct = (o_idx == q["correct_index"])
+            for o_idx, opt in enumerate(q.get("options", [])):
+                is_correct = (o_idx == q.get("correct_index", 0))
                 opt_lbl = QLabel(f"{'✓' if is_correct else '•'} {opt}")
                 color = "#34D399" if is_correct else "#94A3B8"
                 weight = "700" if is_correct else "400"
@@ -301,7 +320,7 @@ class InstructorScreen(QWidget):
             r_layout = QVBoxLayout(rubric_box)
             r_layout.setSpacing(4)
 
-            r_title = QLabel("<b>Pedagogical Rationale & Causal Rubric:</b>")
+            r_title = QLabel("<b>Pedagogical Rationale & Diagnostic Rubric:</b>")
             r_title.setStyleSheet("color: #F59E0B; font-size: 11px; border: none; background: transparent;")
             r_layout.addWidget(r_title)
 
