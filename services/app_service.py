@@ -889,6 +889,21 @@ class AppService:
         user = self.get_current_user()
         user_id = user["id"] if user else 1
         is_control = (user.get("study_arm") == "control") if user else False
+        user_role = (user.get("role") or "student").lower() if user else "student"
+        user_email = (user.get("email") or "").strip().lower() if user else ""
+        if user_email == "muhammadhamadasghar@gmail.com":
+            user_role = "admin"
+
+        # Non-student roles (Teacher / Admin) are in preview mode: do not mutate learner models
+        if user_role in ("instructor", "admin"):
+            return {
+                "success": run_res.success,
+                "is_correct": run_res.is_correct,
+                "error": run_res.error,
+                "stdout": run_res.stdout,
+                "dial_update": {"level": 0, "probability": 0.0, "is_promoted": False, "is_demoted": False},
+                "new_dial": {"level": 0, "probability": 0.0},
+            }
 
         conn = self.get_connection()
         try:

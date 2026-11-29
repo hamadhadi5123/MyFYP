@@ -118,29 +118,38 @@ def test_main_window_and_navigation():
     })
 
     assert not window.sidebar.isHidden()
-    # Should navigate to dashboard (index 1)
-    assert window.stack.currentIndex() == 1
+    # Superadmin lands on Research & Study Screen (index 7)
+    assert window.stack.currentIndex() == 7
+    # Verify Admin sidebar visibility matrix (Student personal items are hidden)
+    assert not window.nav_buttons["admin"].isHidden()
+    assert not window.nav_buttons["instructor"].isHidden()
+    assert not window.nav_buttons["datasets"].isHidden()
+    assert not window.nav_buttons["settings"].isHidden()
+    assert window.nav_buttons["dashboard"].isHidden()
+    assert window.nav_buttons["assessments"].isHidden()
+    assert window.nav_buttons["progress"].isHidden()
 
-    # Test navigation to copilot
-    window.navigate_to("copilot")
-    assert window.stack.currentIndex() == 2
+    # Admin navigates to Faculty & Cohort Portal (index 8)
+    window.navigate_to("instructor")
+    assert window.stack.currentIndex() == 8
 
-    # Test navigation to deck
-    window.navigate_to("deck")
-    assert window.stack.currentIndex() == 3
+    # Admin navigates to Datasets Manager (index 4)
+    window.navigate_to("datasets")
+    assert window.stack.currentIndex() == 4
 
-    # Test navigation to research / admin screen (ensures study_arm analytics query succeeds without crash)
+    # Admin navigates back to Research & Study screen (index 7)
     window.navigate_to("admin")
     assert window.stack.currentIndex() == 7
     window.screen_admin.refresh_screen()
     assert "Participants" in window.screen_admin.card_treat.count_label.text()
 
-    # Test navigation to assessments screen
+    # Admin blocked from student personal practice screens
+    window.navigate_to("dashboard")
+    assert window.stack.currentIndex() == 7
     window.navigate_to("assessments")
-    assert window.stack.currentIndex() == 5
-    assert len(window.screen_admin.findChildren(QApplication)) >= 0
+    assert window.stack.currentIndex() == 7
 
-    # Test student RBAC: student cannot access admin screen
+    # Test student RBAC: student sees personal workspace and cannot access admin/instructor
     uid_student = repo.create_user(
         full_name="Normal Student",
         email="student@datamind.edu",
@@ -161,10 +170,31 @@ def test_main_window_and_navigation():
         "role": "student",
         "study_arm": "treatment"
     })
-    window.navigate_to("admin")
-    assert window.stack.currentIndex() == 1  # Redirected / blocked to dashboard
+    assert window.stack.currentIndex() == 1  # Student lands on personal dashboard
+    assert not window.nav_buttons["dashboard"].isHidden()
+    assert not window.nav_buttons["copilot"].isHidden()
+    assert not window.nav_buttons["progress"].isHidden()
+    assert not window.nav_buttons["assessments"].isHidden()
+    assert window.nav_buttons["admin"].isHidden()
+    assert window.nav_buttons["instructor"].isHidden()
 
-    # Test instructor RBAC: instructor lands on instructor portal and cannot access admin screen
+    # Student navigates to copilot, deck, assessments, progress
+    window.navigate_to("copilot")
+    assert window.stack.currentIndex() == 2
+    window.navigate_to("deck")
+    assert window.stack.currentIndex() == 3
+    window.navigate_to("assessments")
+    assert window.stack.currentIndex() == 5
+    window.navigate_to("progress")
+    assert window.stack.currentIndex() == 6
+
+    # Student blocked from admin and instructor portals
+    window.navigate_to("admin")
+    assert window.stack.currentIndex() == 1
+    window.navigate_to("instructor")
+    assert window.stack.currentIndex() == 1
+
+    # Test instructor RBAC: instructor lands on instructor portal and cannot access admin or student dashboard
     uid_inst = repo.create_user(
         full_name="Faculty Instructor",
         email="instructor@datamind.edu",
@@ -180,8 +210,19 @@ def test_main_window_and_navigation():
         "study_arm": "treatment"
     })
     assert window.stack.currentIndex() == 8  # Landed on instructor portal
+    assert not window.nav_buttons["instructor"].isHidden()
+    assert not window.nav_buttons["datasets"].isHidden()
+    assert not window.nav_buttons["copilot"].isHidden()
+    assert window.nav_buttons["admin"].isHidden()
+    assert window.nav_buttons["dashboard"].isHidden()
+    assert window.nav_buttons["assessments"].isHidden()
+    assert window.nav_buttons["progress"].isHidden()
+
+    # Instructor blocked from admin and student personal dashboard
     window.navigate_to("admin")
-    assert window.stack.currentIndex() == 8  # Blocked from admin, stayed on instructor portal
+    assert window.stack.currentIndex() == 8
+    window.navigate_to("dashboard")
+    assert window.stack.currentIndex() == 8
 
     # Test logout
     window.handle_logout()

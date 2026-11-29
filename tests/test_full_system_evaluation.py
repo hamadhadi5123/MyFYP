@@ -197,29 +197,46 @@ def test_ui_screens_and_navigation_full_flow():
     assert window.stack.currentIndex() == 0
     window.screen_login.handle_demo_login()
 
-    # 2. Should navigate to Dashboard (Index 1)
+    # 2. Student should navigate to Dashboard (Index 1)
     assert window.stack.currentIndex() == 1
     assert not window.sidebar.isHidden()
 
-    # 3. Test Navigation across all interior screens
-    screens_to_test = [
+    # 3. Test Navigation across Student screens
+    student_screens = [
         ("copilot", 2),
         ("deck", 3),
         ("datasets", 4),
         ("assessments", 5),
         ("progress", 6),
-        ("admin", 7),
-        ("settings", 8),
+        ("settings", 9),
         ("dashboard", 1)
     ]
-    for key, expected_idx in screens_to_test:
+    for key, expected_idx in student_screens:
         window.navigate_to(key)
         assert window.stack.currentIndex() == expected_idx
 
-    # 4. Test targeted skill navigation from dashboard to copilot
+    # Student cannot access admin or instructor portals (RBAC protection)
+    window.navigate_to("admin")
+    assert window.stack.currentIndex() == 1
+    window.navigate_to("instructor")
+    assert window.stack.currentIndex() == 1
+
+    # Test targeted skill navigation from dashboard to copilot
     window.navigate_to("copilot:S3")
     assert window.stack.currentIndex() == 2
     assert window.screen_copilot.active_skill_code == "S3"
+
+    # Test Superadmin login lands on admin screen and accesses instructor portal
+    window.on_login_successful({
+        "id": 1,
+        "full_name": "Muhammad Hamad Asghar",
+        "email": "muhammadhamadasghar@gmail.com",
+        "role": "admin",
+        "study_arm": "treatment"
+    })
+    assert window.stack.currentIndex() == 7  # Landed on Admin Study screen
+    window.navigate_to("instructor")
+    assert window.stack.currentIndex() == 8  # Admin accesses instructor cohort portal
 
     # 5. Test theme switcher hot-reload
     window.on_theme_changed("light")

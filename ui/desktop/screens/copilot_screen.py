@@ -60,13 +60,23 @@ class CopilotScreen(QWidget):
         left_layout.addLayout(top_ctrl)
 
         # Custom Autonomy Dial Radial Widget Card
-        dial_card = QFrame()
-        dial_card.setProperty("class", "card")
-        dial_card_layout = QVBoxLayout(dial_card)
+        self.dial_card = QFrame()
+        self.dial_card.setProperty("class", "card")
+        dial_card_layout = QVBoxLayout(self.dial_card)
         dial_card_layout.setContentsMargins(12, 12, 12, 12)
+
+        self.dial_notice = QLabel("ℹ️ Scaffolding Dial Inactive (Active in Student Mode only)")
+        self.dial_notice.setStyleSheet(
+            "background-color: #1E293B; color: #94A3B8; font-size: 11px; padding: 5px 8px; "
+            "border-radius: 6px; font-weight: 600;"
+        )
+        self.dial_notice.setAlignment(Qt.AlignCenter)
+        self.dial_notice.hide()
+        dial_card_layout.addWidget(self.dial_notice)
+
         self.dial_widget = AutonomyDialWidget()
         dial_card_layout.addWidget(self.dial_widget, alignment=Qt.AlignCenter)
-        left_layout.addWidget(dial_card)
+        left_layout.addWidget(self.dial_card)
 
         # Chat Dialogue Display (HTML Card Renderer)
         self.chat_display = QTextEdit()
@@ -198,9 +208,22 @@ class CopilotScreen(QWidget):
         main_layout.addWidget(splitter)
 
     def refresh_screen(self):
-        """Update dial and reload current probe."""
-        dial = self.service.get_dial_state(self.active_skill_code)
-        self.dial_widget.set_level(dial["level"], dial["probability"])
+        """Update dial and reload current probe according to user role."""
+        curr_user = self.service.get_current_user() or {}
+        email = (curr_user.get("email") or "").strip().lower()
+        role = (curr_user.get("role") or "student").lower()
+        if email == "muhammadhamadasghar@gmail.com":
+            role = "admin"
+
+        if role in ("instructor", "admin"):
+            self.dial_notice.setText(f"ℹ️ Scaffolding Dial Inactive ({role.title()} Preview Mode)")
+            self.dial_notice.show()
+            self.dial_widget.setEnabled(False)
+        else:
+            self.dial_notice.hide()
+            self.dial_widget.setEnabled(True)
+            dial = self.service.get_dial_state(self.active_skill_code)
+            self.dial_widget.set_level(dial["level"], dial["probability"])
 
         # Load active task probe
         task = self.service.get_current_task(self.active_skill_code)
@@ -209,8 +232,9 @@ class CopilotScreen(QWidget):
         target_col = task.get("target_column", "Col")
         self.target_col_badge.setText(f"Target: {target_col}")
 
-        # Seed code editor with skeleton if Level 2
-        if dial["level"] == 2:
+        # Seed code editor with skeleton if Level 2 (student only)
+        dial_lvl = self.service.get_dial_state(self.active_skill_code)["level"] if role == "student" else 0
+        if dial_lvl == 2:
             self.code_editor.setPlainText(
                 f"# Level 2 Faded Skeleton for {self.active_skill_code}:\n"
                 f"col = '{target_col}'\n"

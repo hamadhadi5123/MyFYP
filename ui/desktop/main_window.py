@@ -212,19 +212,26 @@ class MainWindow(QMainWindow):
 
         # -------------------------------------------------------------
         # Dynamic Role-Based Navigation & Screen Layout
+        # Strictly enforces the Summary Table matrix:
+        # - Student:    Personal Dashboard, Copilot (Dial Active), Deck, Datasets, Assessments, Personal Curves, Settings
+        # - Instructor: Faculty Portal (Cohort & Question Bank), Datasets Preview, Deck Preview, Copilot Preview, Settings
+        # - Admin:      Research & Study Panel, Faculty Portal (Cohort & Question Bank), Datasets Manager, Settings
         # -------------------------------------------------------------
         if role == "admin":
             self.role_lbl.setText("Admin | System Superuser")
             self.role_lbl.setStyleSheet("color: #F59E0B; font-weight: 700; font-size: 11px;")
-            # Superadmin has full visibility across all portals
-            for btn in self.nav_buttons.values():
-                btn.show()
-            self.navigate_to("dashboard")
+            admin_keys = {"admin", "instructor", "datasets", "settings"}
+            for k, btn in self.nav_buttons.items():
+                if k in admin_keys:
+                    btn.show()
+                else:
+                    btn.hide()
+            self.navigate_to("admin")
 
         elif role == "instructor":
             self.role_lbl.setText("Instructor | Faculty")
             self.role_lbl.setStyleSheet("color: #38BDF8; font-weight: 700; font-size: 11px;")
-            # Instructor sees: Faculty Portal, Datasets, Copilot Preview, Explanation Deck, Settings
+            # Instructor sees: Faculty Portal, Datasets Preview, Copilot Preview, Explanation Deck, Settings
             instructor_keys = {"instructor", "datasets", "copilot", "deck", "settings"}
             for k, btn in self.nav_buttons.items():
                 if k in instructor_keys:
@@ -256,10 +263,8 @@ class MainWindow(QMainWindow):
         self.user_lbl.setText("Learner")
         self.role_lbl.setText("Student | Treatment")
         self.role_lbl.setStyleSheet("color: #94A3B8; font-size: 11px;")
-        if "admin" in self.nav_buttons:
-            self.nav_buttons["admin"].hide()
-        if "instructor" in self.nav_buttons:
-            self.nav_buttons["instructor"].hide()
+        for btn in self.nav_buttons.values():
+            btn.hide()
         self.screen_login.reset_form()
         self.sidebar.hide()
         self.stack.setCurrentIndex(0)
@@ -273,13 +278,29 @@ class MainWindow(QMainWindow):
         curr_user = getattr(self, "current_user", None) or self.service.get_current_user() or {}
         curr_email = (curr_user.get("email", "") or "").strip().lower()
         curr_role = str(curr_user.get("role", "student") or "student").lower()
-        is_admin = (curr_email == "muhammadhamadasghar@gmail.com" or curr_role == "admin")
+        if curr_email == "muhammadhamadasghar@gmail.com":
+            curr_role = "admin"
+        is_admin = (curr_role == "admin")
         is_instructor = (is_admin or curr_role == "instructor")
 
+        # 1. Admin screen is strictly for Admin
         if screen_key == "admin" and not is_admin:
             screen_key = "instructor" if is_instructor else "dashboard"
+
+        # 2. Instructor screen is for Admin and Instructor
         elif screen_key == "instructor" and not is_instructor:
             screen_key = "dashboard"
+
+        # 3. Personal learner screens (Dashboard, Assessments, Progress) are for Students
+        elif screen_key in ("dashboard", "assessments", "progress"):
+            if is_admin:
+                screen_key = "admin"
+            elif curr_role == "instructor":
+                screen_key = "instructor"
+
+        # 4. Copilot is for Student and Instructor (Admin focuses on Research & Faculty Portals)
+        elif screen_key == "copilot" and is_admin:
+            screen_key = "admin"
 
         mapping = {
             "dashboard": (1, self.screen_dashboard),
