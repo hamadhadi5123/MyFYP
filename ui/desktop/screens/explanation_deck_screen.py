@@ -29,6 +29,7 @@ class ExplanationDeckScreen(QWidget):
         self.active_skill_code = "S1"
         self.current_deck_data = {}
         self.init_ui()
+        self.refresh_screen()
 
     def init_ui(self):
         main_layout = QVBoxLayout(self)

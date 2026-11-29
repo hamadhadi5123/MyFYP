@@ -210,6 +210,7 @@ class InstructorScreen(QWidget):
             self.modality_tabs.addTab(mod_page, mod_title)
 
         curr_layout.addWidget(self.modality_tabs, stretch=1)
+        self.refresh_curriculum_view()
         self.tabs.addTab(tab_curr, "📚 Curriculum & Explanations (S1–S6)")
 
         main_layout.addWidget(self.tabs, stretch=1)

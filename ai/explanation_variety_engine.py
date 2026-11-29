@@ -19,6 +19,309 @@ from learner.pheromone_scoreboard import MODALITIES, MODALITY_METADATA
 
 CANONICAL_EXPLANATION_BANK: Dict[str, Dict[str, Dict[str, str]]] = {
     "S1": {
+        "title": "Missing Values Identification & Imputation",
+        "procedural": {
+            "summary": "Algorithmic decision tree for missing values and imputation",
+            "content": """**Decision Pipeline:**
+1. Calculate missingness fraction: `null_pct = df['col'].isnull().mean()`.
+2. Check skewness: `skew = df['col'].skew()`.
+3. If `abs(skew) < 0.5` (symmetric / Gaussian): Impute with **Mean**: `df['col'] = df['col'].fillna(df['col'].mean())`.
+4. If `abs(skew) >= 0.5` (skewed / long tail): Impute with **Median**: `df['col'] = df['col'].fillna(df['col'].median())`.
+5. Verify post-condition: `assert df['col'].isnull().sum() == 0`."""
+        },
+        "formulaic": {
+            "summary": "Loss function minimization under L1 vs L2 norm",
+            "content": """**Mathematical Basis of Central Tendency Imputation:**
+The optimal constant $c^*$ depends on the penalized loss metric:
+- **Mean Imputation** minimizes the quadratic squared error ($L_2$ Loss):
+  $$c^* = \\arg\\min_c \\sum_{i=1}^N (x_i - c)^2 \\implies c^* = \\bar{x} = \\frac{1}{N} \\sum_{i=1}^N x_i$$
+- **Median Imputation** minimizes the absolute deviation ($L_1$ Loss):
+  $$c^* = \\arg\\min_c \\sum_{i=1}^N |x_i - c| \\implies c^* = \\text{Median}(X)$$
+Under heavy skewness or Cauchy-like tails, $L_2$ loss over-weights outliers quadratically ($O(e^2)$), dragging the mean away from the true population bulk."""
+        },
+        "analogical": {
+            "summary": "The Bill Gates in a Café Metaphor",
+            "content": """**Bill Gates Walks Into a Café:**
+Imagine 9 ordinary people in a café earning $50,000 each. 
+If Bill Gates walks in, the **average (mean)** income jumps to $100 Million! If you impute a missing customer's income using the mean, you assume they are a multi-millionaire!
+The **median** ignores extreme outliers and stays at $50,000. Median is resilient to the billionaires in your data."""
+        },
+        "visual": {
+            "summary": "Distribution Shift Under Skew & State Transition",
+            "content": """**Distribution Shift Under Skew:**
+```text
+Count
+  ▲        Peak (Mode)
+  │         │
+  │        ┌┴┐        Median (50th percentile)
+  │       ┌┘ └┐         │
+  │      ┌┘   └┐        │       Mean (Pulled by Outliers!)
+  │     ┌┘     └┐       ▼         ▼
+  │   ┌─┘       └───────┼─────────┼───────────► Value
+  └───┴─────────────────┴─────────┴─────────────
+          Dense Bulk                 Extreme Tail
+```
+**Tabular State Transition:**
+```text
+Before: [22,  NaN,  28,  30,  NaN]  -> Median = 28
+After:  [22,  28*,  28,  30,  28*]  (* Imputed values)
+```"""
+        },
+        "causal": {
+            "summary": "First-principles downstream impact and variance shrinkage",
+            "content": """**Downstream Causal Degradation:**
+1. **Variance Shrinkage:** Mean imputation artificially reduces sample variance $\\sigma^2$, deflating standard errors and creating false statistical significance ($p$-hacking).
+2. **Imbalance Masking:** If missingness is Not At Random (MNAR — e.g. sick patients skipping tests), naive imputation introduces severe structural selection bias."""
+        }
+    },
+
+    "S2": {
+        "title": "Duplicate Detection & Deduplication",
+        "procedural": {
+            "summary": "Deduplication verification workflow",
+            "content": """**Verification Pipeline:**
+1. Count exact duplicate rows: `n_dups = df.duplicated().sum()`.
+2. Check business key duplicates (e.g. `['Name']`): `df.duplicated(subset=['Name']).sum()`.
+3. Verify impact before dropping: compare dataset length and metric distributions.
+4. Remove duplicates cleanly: `df_clean = df.drop_duplicates(keep='first')`."""
+        },
+        "formulaic": {
+            "summary": "Set cardinality and probability mass inflation",
+            "content": """**Formal Formulation:**
+Let dataset $\\mathcal{D}$ be a multiset of tuples $\\{\\mathbf{x}_1, \\dots, \\mathbf{x}_N\\}$.
+A row $\\mathbf{x}_i$ is an exact duplicate if:
+$$\\exists j \\neq i \\text{ such that } \\mathbf{x}_i = \\mathbf{x}_j$$
+If duplicate multiplicity is $k_i > 1$, empirical probability mass is inflated:
+$$\\hat{P}(\\mathbf{x}_i) = \\frac{k_i}{N} > P(\\mathbf{x}_i)$$
+This distorts maximum likelihood estimates and artificially narrows confidence intervals by factor $\\sqrt{k_i}$."""
+        },
+        "analogical": {
+            "summary": "The Double-Voter Ballot Box Metaphor",
+            "content": """**Ballot Stuffing in an Election:**
+Imagine an election where 20 voters accidentally submit their identical ballot twice. If you tally the votes without deduplicating, their preferences are counted with double weight!
+Duplicate rows in data are accidental ballot-stuffing that rigs your statistics."""
+        },
+        "visual": {
+            "summary": "Multiset Venn Deduplication",
+            "content": """**Data Overlap Geometry:**
+```text
+   Raw Dataset [N = 10,000]
+   ┌────────────────────────────────┐
+   │ Unique Observations (9,200)    │
+   │                                │
+   │   ┌────────────────────────┐   │
+   │   │ Repeated Rows (800) ◄──┼───┼── Spurious Probability Mass!
+   │   └────────────────────────┘   │
+   └────────────────────────────────┘
+   After .drop_duplicates():
+   Cardinality restored: |D| = 9,200 unique rows
+```"""
+        },
+        "causal": {
+            "summary": "Data leakage and cross-validation contamination",
+            "content": """**Downstream ML Catastrophe (Data Leakage):**
+If duplicate records exist before performing train/test split:
+Identical twins of test-set rows will land in the training set!
+The model will memorize training rows and achieve 99% test accuracy, but fail completely when deployed in the real world."""
+        }
+    },
+
+    "S3": {
+        "title": "Datatype Conversion & String Cleaning",
+        "procedural": {
+            "summary": "String cleaning and numeric casting pipeline",
+            "content": """**Cleaning Sequence:**
+1. Inspect current column types: `df.dtypes` to confirm `object` / string representation.
+2. Strip currency or non-numeric symbols: `df['Price'] = df['Price'].str.replace('$', '', regex=False)`.
+3. Clean whitespace and delimiters: `df['Price'] = df['Price'].str.strip()`.
+4. Cast to numeric float domain: `df['Price'] = df['Price'].astype(float)`.
+5. Aggregate clean numerical values: `result = round(df['Price'].sum(), 2)`."""
+        },
+        "formulaic": {
+            "summary": "Type domain mapping and algebraic closure",
+            "content": """**Formal Type Coercion Mapping:**
+Let raw column be a sequence of strings $\\mathbf{s} \\in \\Sigma^*$ over alphabet $\\Sigma$.
+The cleansing transformation $f: \\Sigma^* \\to \\mathbb{R}$ maps strings to the real field:
+$$f(s) = \\text{float}(\\text{regex\\_sub}(s, \\text{pattern}, \\text{""}))$$
+Algebraic Closure: In $\\Sigma^*$, the operator $+$ represents string concatenation (`'$10' + '$20' = '$10$20'`). 
+In target field $\\mathbb{R}$, $+$ represents field addition ($10.0 + 20.0 = 30.0$). Casting restores valid mathematical operators."""
+        },
+        "analogical": {
+            "summary": "The Price Tag on Foreign Currency Metaphor",
+            "content": """**Removing the Price Tags Before the Register:**
+Imagine trying to deposit paper money into a banking ATM, but each dollar bill has a retail label taped across it. The ATM's optical scanner rejects every bill as invalid paper!
+Stripping the `$` symbol and casting string to float is peeling off the non-numeric sticker so the arithmetic engine can recognize real money."""
+        },
+        "visual": {
+            "summary": "Type Transition and Arithmetic Enabling",
+            "content": """**Tabular Transformation Pipeline:**
+```text
+Raw Series:     ['$42.50',  '$18.00',  '$99.99']  (dtype: object / string)
+                       │
+   .str.replace('$', '')
+                       ▼
+Stripped Text:  ['42.50',   '18.00',   '99.99']   (dtype: object / string)
+                       │
+   .astype(float)      ▼
+Numeric Tensor: [ 42.50,     18.00,     99.99]    (dtype: float64)
+                       │
+   .sum()              ▼
+Calculated Result: 160.49                         (Math enabled!)
+```"""
+        },
+        "causal": {
+            "summary": "Downstream ML failure and dummy explosion",
+            "content": """**Why uncleaned strings destroy downstream systems:**
+1. **Silent Math Failures:** Computing mean, median, or correlation throws `TypeError: unsupported operand type`.
+2. **Catastrophic Dummy Explosion:** If passed into automated ML encoders (e.g. OneHotEncoder), continuous numbers stored as strings are treated as distinct categories, generating thousands of sparse columns and causing out-of-memory crashes."""
+        }
+    },
+
+    "S4": {
+        "title": "GroupBy & Aggregation",
+        "procedural": {
+            "summary": "Split-apply-combine segment aggregation",
+            "content": """**Execution Sequence:**
+1. Identify segment key: categorical grouping column `df['Category']`.
+2. Identify target metric: continuous value column `df['Amount']`.
+3. Apply aggregation function: `grouped = df.groupby('Category')['Amount'].mean()`.
+4. Query target group value: `result = round(grouped['Electronics'], 2)`."""
+        },
+        "formulaic": {
+            "summary": "Partition conditional expectation and Law of Total Variance",
+            "content": """**Mathematical Formulation:**
+Let dataset $\\mathcal{D} = \\bigcup_{k=1}^K \\mathcal{G}_k$ be partitioned into $K$ mutually disjoint subsets by category $C$:
+$$\\hat{\\mu}_k = \\mathbb{E}[Y \\mid C = k] = \\frac{1}{|\\mathcal{G}_k|} \\sum_{i \\in \\mathcal{G}_k} y_i$$
+Law of Total Variance Decomposition:
+$$\\text{Var}(Y) = \\mathbb{E}[\\text{Var}(Y \\mid C)] + \\text{Var}(\\mathbb{E}[Y \\mid C])$$
+GroupBy isolates within-group variance from between-group variance."""
+        },
+        "analogical": {
+            "summary": "Sorting Mail by Zip Code Metaphor",
+            "content": """**Sorting Packages into Post Office Bins:**
+If you want to know how fast mail gets delivered, calculating a single national average gives a distorted picture: fast urban deliveries mask slow rural routes.
+GroupBy is like sorting mail into postal bins first, then calculating the delivery speed of each bin separately to see the true reality."""
+        },
+        "visual": {
+            "summary": "Split-Apply-Combine Architecture",
+            "content": """**Split-Apply-Combine Workflow:**
+```text
+Dataset:
+[Cat: A, Val: 10]
+[Cat: B, Val: 40]  ──►  SPLIT BY CATEGORY
+[Cat: A, Val: 30]
+[Cat: B, Val: 60]
+                          ┌── Group A: [10, 30] ──► APPLY .mean() ──► [20.0]
+                          │
+                          └── Group B: [40, 60] ──► APPLY .mean() ──► [50.0]
+                                                        │
+                                                 COMBINE ──► Series(A: 20.0, B: 50.0)
+```"""
+        },
+        "causal": {
+            "summary": "Simpson's Paradox and confounder resolution",
+            "content": """**Preventing Simpson's Paradox:**
+A treatment may appear ineffective when looking at the whole population, but when you group by age (e.g. young vs elderly), it is highly effective in both groups!
+Lumping all records together creates confounding bias. GroupBy reveals true conditional effects that population aggregates hide or invert."""
+        }
+    },
+
+    "S5": {
+        "title": "Outlier Detection & Filtering",
+        "procedural": {
+            "summary": "Interquartile Range (IQR) and threshold filtering",
+            "content": """**Filtering Workflow:**
+1. Compute first and third quartiles: `q25 = df['Value'].quantile(0.25)`, `q75 = df['Value'].quantile(0.75)`.
+2. Compute IQR spread: `iqr = q75 - q25`.
+3. Define Tukey fence thresholds: `lower = q25 - 1.5 * iqr`, `upper = q75 + 1.5 * iqr`.
+4. Filter anomalous observations: `clean_df = df[(df['Value'] >= lower) & (df['Value'] <= upper)]` or `df[df['Value'] <= 100]`."""
+        },
+        "formulaic": {
+            "summary": "Tukey's Fences vs Z-Score Breakdown Point",
+            "content": """**Mathematical Formulation:**
+$$\\text{IQR} = Q_3 - Q_1$$
+$$\\text{Inner Fences: } [Q_1 - 1.5 \\cdot \\text{IQR}, \\; Q_3 + 1.5 \\cdot \\text{IQR}]$$
+$$\\text{Outer Fences: } [Q_1 - 3.0 \\cdot \\text{IQR}, \\; Q_3 + 3.0 \\cdot \\text{IQR}]$$
+Breakdown Point Comparison:
+- Sample Mean $\\bar{x}$ and Std Dev $\\sigma$ have a breakdown point of $\\frac{1}{N} \\to 0\\%$ (a single infinite outlier corrupts both).
+- Quartiles $Q_1, Q_3$ have a high breakdown point of $25\\%$, making Tukey fences robust against heavy-tailed contamination."""
+        },
+        "analogical": {
+            "summary": "The Stadium Decibel Meter Metaphor",
+            "content": """**The Air Horn Next to the Sound Meter:**
+If 50,000 sports fans are cheering at a steady 85 dB, and one fan right next to the decibel microphone blows a 250 dB air horn, reporting the average volume as 150 dB is absurd!
+Outlier filtering recognizes that the single 250 dB reading is an anomalous sensor glitch and removes it so the real crowd volume can be heard."""
+        },
+        "visual": {
+            "summary": "Boxplot Anatomy and Tukey Fences",
+            "content": """**Boxplot Five-Number Summary Anatomy:**
+```text
+               Q1 - 1.5*IQR          Q1        Median      Q3          Q3 + 1.5*IQR
+Outlier           Whisker       25th Pct     50th Pct   75th Pct         Whisker        Outlier
+   *          ├────────────────────┬───────────┼──────────┬─────────────────┤          *
+                                   │  ◄───────IQR───────► │
+                                   └──────────────────────┘
+Data points falling outside the whiskers are flagged as anomalous and filtered.
+```"""
+        },
+        "causal": {
+            "summary": "Ordinary Least Squares (OLS) quadratic tilt",
+            "content": """**Downstream Catastrophe on Machine Learning:**
+Ordinary Least Squares (OLS) regression minimizes squared errors $\\sum (y_i - \\hat{y}_i)^2$.
+Because errors are squared ($O(e^2)$), a single outlier with an error of 100 exerts 10,000 times more influence on the line than a point with an error of 1! The regression line tilts violently toward the outlier, destroying predictive accuracy for 99.9% of normal observations."""
+        }
+    },
+
+    "S6": {
+        "title": "Feature Scaling & Normalization",
+        "procedural": {
+            "summary": "Min-Max scaling and bound verification",
+            "content": """**Scaling Sequence:**
+1. Extract feature extrema: `v_min = df['Feature'].min()`, `v_max = df['Feature'].max()`.
+2. Calculate range denominator: `range_val = v_max - v_min`.
+3. Apply Min-Max transformation: `df['Feature'] = (df['Feature'] - v_min) / range_val`.
+4. Verify post-condition bounds: `assert df['Feature'].min() == 0.0 and df['Feature'].max() == 1.0`."""
+        },
+        "formulaic": {
+            "summary": "Min-Max domain mapping and Euclidean distance invariance",
+            "content": """**Mathematical Formulation:**
+Min-Max Normalization maps arbitrary feature domain $\\mathcal{X} \\subset \\mathbb{R}$ onto unit interval $[0, 1]$:
+$$x' = \\frac{x - x_{\\min}}{x_{\\max} - x_{\\min}} \\in [0, 1]$$
+Euclidean Metric Distortion:
+$$d(\\mathbf{u}, \\mathbf{v}) = \\sqrt{\\sum_{j=1}^D (u_j - v_j)^2}$$
+If feature $j$ is measured in thousands (Salary: $50,000 \\to 120,000$) and feature $k$ in single digits (Experience: $1 \\to 10$), the squared differences of feature $j$ dominate the metric ($10^8 \\gg 10^2$), making feature $k$ mathematically invisible to clustering (K-Means) and KNN algorithms."""
+        },
+        "analogical": {
+            "summary": "Comparing House Square Footage vs Bedrooms Metaphor",
+            "content": """**Measuring Distance in Miles vs Millimeters:**
+Imagine an algorithm evaluating houses based on two numbers: Square Footage (2,000 sq ft) and Number of Bedrooms (4).
+If unscaled, a difference of 200 sq ft will seem 200 times more important than having 2 extra bedrooms!
+Normalizing both numbers between 0 and 1 scales them onto an equal playing field so the algorithm can evaluate bedrooms and square feet fairly."""
+        },
+        "visual": {
+            "summary": "State Transformation and Gradient Descent Geometry",
+            "content": """**Gradient Descent Optimization Surface:**
+```text
+Raw Feature:     [ 10.0,    25.0,    50.0,    100.0 ]   (Min = 10.0, Max = 100.0)
+                        │
+   x_norm = (x - 10.0) / 90.0
+                        ▼
+Scaled Domain:   [ 0.00,    0.167,   0.444,   1.000 ]   (Strictly inside [0.0, 1.0])
+
+Loss Surface Topography:
+Unscaled: Highly elongated ellipse -> Gradient oscillates violently back and forth
+Scaled:   Symmetric circular bowl  -> Gradient marches directly to minimum in few steps
+```"""
+        },
+        "causal": {
+            "summary": "Gradient descent oscillation and numerical instability",
+            "content": """**Why unscaled data breaks gradient descent:**
+Features with large scales create steep cliffs in the loss surface, while features with small scales create nearly flat plateaus (ill-conditioned Hessian matrix).
+The optimizer oscillates erratically across the steep dimension while barely moving along the flat one, requiring tiny learning rates and 100x more epochs, or suffering gradient explosion."""
+        }
+    },
+
+    "DATASET_INSPECTION": {
         "title": "Dataset Inspection & Schema Understanding",
         "procedural": {
             "summary": "Step-by-step diagnostic inspection pipeline",
@@ -66,202 +369,7 @@ If a numerical column containing commas (e.g. `'1,200'`) is ingested as `object`
         }
     },
 
-    "S2": {
-        "title": "Missing Values & Imputation Strategy",
-        "procedural": {
-            "summary": "Algorithmic decision tree for imputation",
-            "content": """**Decision Pipeline:**
-1. Calculate missingness fraction: `null_pct = df['col'].isnull().mean()`.
-2. If `null_pct > 0.60`: Drop column (insufficient signal) or add binary missingness indicator.
-3. Check skewness: `skew = df['col'].skew()`.
-4. If `abs(skew) < 0.5` (symmetric / Gaussian): Impute with **Mean**.
-5. If `abs(skew) >= 0.5` (skewed / long tail): Impute with **Median**."""
-        },
-        "formulaic": {
-            "summary": "Loss function minimization under L1 vs L2 norm",
-            "content": """**Mathematical Basis of Central Tendency Imputation:**
-The optimal constant $c^*$ depends on the penalized loss metric:
-- **Mean Imputation** minimizes the quadratic squared error ($L_2$ Loss):
-  $$c^* = \\arg\\min_c \\sum_{i=1}^N (x_i - c)^2 \\implies c^* = \\bar{x} = \\frac{1}{N} \\sum_{i=1}^N x_i$$
-- **Median Imputation** minimizes the absolute deviation ($L_1$ Loss):
-  $$c^* = \\arg\\min_c \\sum_{i=1}^N |x_i - c| \\implies c^* = \\text{Median}(X)$$
-Under heavy skewness or Cauchy-like tails, $L_2$ loss over-weights outliers quadratically ($O(e^2)$), biasing the mean."""
-        },
-        "analogical": {
-            "summary": "The Bill Gates in a Bar Metaphor",
-            "content": """**Bill Gates Walks Into a Bar:**
-Imagine 9 ordinary people in a café earning $50,000 each. 
-If Bill Gates walks in, the **average (mean)** income jumps to $100 Million! If you impute a missing customer's income using the mean, you assume they are a multi-millionaire!
-The **median** ignores extreme outliers and stays at $50,000. Median is resilient to the billionaires in your data."""
-        },
-        "visual": {
-            "summary": "Right-Skewed Tail Distortion Diagram",
-            "content": """**Distribution Shift Under Skew:**
-```text
-Count
-  ▲        Peak (Mode)
-  │         │
-  │        ┌┴┐        Median (50th percentile)
-  │       ┌┘ └┐         │
-  │      ┌┘   └┐        │       Mean (Pulled by Outliers!)
-  │     ┌┘     └┐       ▼         ▼
-  │   ┌─┘       └───────┼─────────┼───────────► Value
-  └───┴─────────────────┴─────────┴─────────────
-          Dense Bulk                 Extreme Tail
-```
-Notice how the long tail pulls the Mean far to the right, while the Median stays firmly inside the dense population bulk."""
-        },
-        "causal": {
-            "summary": "First-principles downstream impact",
-            "content": """**Downstream Causal Degradation:**
-1. **Variance Shrinkage:** Mean imputation artificially reduces sample variance $\\sigma^2$, deflating standard errors and creating false statistical significance ($p$-hacking).
-2. **Imbalance Masking:** If missingness is Not At Random (MNAR — e.g. sick patients skipping tests), naive imputation introduces severe structural selection bias."""
-        }
-    },
-
-    "S3": {
-        "title": "Duplicate Detection & Deduplication",
-        "procedural": {
-            "summary": "Deduplication verification workflow",
-            "content": """**Verification Pipeline:**
-1. Count exact duplicate rows: `n_dups = df.duplicated().sum()`.
-2. Check business key duplicates (e.g. `['user_id', 'timestamp']`): `df.duplicated(subset=...).sum()`.
-3. Verify impact before dropping: compare dataset length and metric distributions.
-4. Remove duplicates cleanly: `df_clean = df.drop_duplicates(keep='first')`."""
-        },
-        "formulaic": {
-            "summary": "Set cardinality and probability mass inflation",
-            "content": """**Formal Formulation:**
-Let dataset $\\mathcal{D}$ be a multiset of tuples $\\{\\mathbf{x}_1, \\dots, \\mathbf{x}_N\\}$.
-A row $\\mathbf{x}_i$ is an exact duplicate if:
-$$\\exists j \\neq i \\text{ such that } \\mathbf{x}_i = \\mathbf{x}_j$$
-If duplicate multiplicity is $k_i > 1$, empirical probability mass is inflated:
-$$\\hat{P}(\\mathbf{x}_i) = \\frac{k_i}{N} > P(\\mathbf{x}_i)$$
-This distorts maximum likelihood estimates and artificially narrows confidence intervals by factor $\\sqrt{k_i}$."""
-        },
-        "analogical": {
-            "summary": "The Double-Voter Ballot Box Metaphor",
-            "content": """**Ballot Stuffing in an Election:**
-Imagine an election where 20 voters accidentally submit their identical ballot twice. If you tally the votes without deduplicating, their preferences are counted with double weight!
-Duplicate rows in data are accidental ballot-stuffing that rigs your statistics."""
-        },
-        "visual": {
-            "summary": "Multiset Venn Deduplication",
-            "content": """**Data Overlap Geometry:**
-```text
-   Raw Dataset [N = 10,000]
-   ┌────────────────────────────────┐
-   │ Unique Observations (9,200)    │
-   │                                │
-   │   ┌────────────────────────┐   │
-   │   │ Repeated Rows (800) ◄──┼───┼── Spurious Mass!
-   │   └────────────────────────┘   │
-   └────────────────────────────────┘
-   After .drop_duplicates():
-   Cardinality restored: |D| = 9,200 unique rows
-```"""
-        },
-        "causal": {
-            "summary": "Data leakage and cross-validation contamination",
-            "content": """**Downstream ML Catastrophe (Data Leakage):**
-If duplicate records exist before performing train/test split:
-Identical twins of test-set rows will land in the training set!
-The model will memorize training rows and achieve 99% test accuracy, but fail completely when deployed in the real world."""
-        }
-    },
-
-    "S4": {
-        "title": "Descriptive Statistics & Central Tendency",
-        "procedural": {
-            "summary": "Comprehensive statistical summary sequence",
-            "content": """**Summary Sequence:**
-1. Generate five-number summary: `df.describe().T`.
-2. Compute interquartile range: `IQR = df['col'].quantile(0.75) - df['col'].quantile(0.25)`.
-3. Check coefficient of variation: $CV = \\frac{\\sigma}{\\mu}$ to compare variability across different scales.
-4. Calculate skewness and kurtosis: `df['col'].skew()` and `df['col'].kurtosis()`."""
-        },
-        "formulaic": {
-            "summary": "Statistical moments of continuous distributions",
-            "content": """**Higher-Order Moment Equations:**
-- **1st Moment (Mean):** $\\mu = \\mathbb{E}[X]$
-- **2nd Central Moment (Variance):** $\\sigma^2 = \\mathbb{E}[(X - \\mu)^2]$
-- **3rd Standardized Moment (Skewness):**
-  $$\\tilde{\\mu}_3 = \\mathbb{E}\\left[\\left(\\frac{X - \\mu}{\\sigma}\\right)^3\\right]$$
-  $\\tilde{\\mu}_3 > 0 \\implies$ right/positive tail; $\\tilde{\\mu}_3 < 0 \\implies$ left/negative tail.
-- **4th Standardized Moment (Kurtosis):**
-  $$\\tilde{\\mu}_4 = \\mathbb{E}\\left[\\left(\\frac{X - \\mu}{\\sigma}\\right)^4\\right]$$"""
-        },
-        "analogical": {
-            "summary": "The Seesaw Center-of-Mass Metaphor",
-            "content": """**The Children's Seesaw:**
-Think of a seesaw on a playground:
-- The **Mean** is the fulcrum balance point. If a heavy adult sits at the far end, the fulcrum must move a lot to balance the board.
-- The **Median** is simply the middle kid in line, regardless of how much anyone weighs.
-- The **Standard Deviation** is how widely scattered the children are along the seesaw board."""
-        },
-        "visual": {
-            "summary": "Boxplot Five-Number Summary Anatomy",
-            "content": """**Boxplot Anatomy:**
-```text
-               Q1 - 1.5*IQR          Q1        Median      Q3          Q3 + 1.5*IQR
-Outlier           Whisker       25th Pct     50th Pct   75th Pct         Whisker        Outlier
-   *          ├────────────────────┬───────────┼──────────┬─────────────────┤          *
-                                   │  ◄───────IQR───────► │
-                                   └──────────────────────┘
-```"""
-        },
-        "causal": {
-            "summary": "Why parametric assumptions break pipelines",
-            "content": """**Why parametric assumptions fail:**
-Using Mean and Standard Deviation assumes underlying normality. If the distribution is power-law (e.g. website traffic or incomes), $95\\%$ of observations do NOT fall within $\\mu \\pm 2\\sigma$. Relying on standard deviation leads to gross underestimation of catastrophic risk."""
-        }
-    },
-
-    "S5": {
-        "title": "Data Visualization & Distribution Mapping",
-        "procedural": {
-            "summary": "Chart selection decision tree",
-            "content": """**Chart Mapping Rules:**
-1. Single Continuous Variable $\\to$ **Histogram with KDE** or **Box Plot**.
-2. Continuous vs Categorical $\\to$ **Violin Plot** or **Grouped Box Plot**.
-3. Continuous vs Continuous $\\to$ **Scatter Plot** with trendline.
-4. Categorical Count $\\to$ **Bar Chart** (Never use 3D pie charts)."""
-        },
-        "formulaic": {
-            "summary": "Kernel density estimation and bandwidth optimization",
-            "content": """**Kernel Density Estimation (KDE):**
-$$\\hat{f}_h(x) = \\frac{1}{Nh} \\sum_{i=1}^N K\\left(\\frac{x - x_i}{h}\\right)$$
-Where $K(\\cdot)$ is standard Gaussian kernel:
-$$K(u) = \\frac{1}{\\sqrt{2\\pi}} e^{-\\frac{1}{2}u^2}$$
-Bandwidth $h$ governs the bias-variance tradeoff: small $h$ causes high variance (overfitting spikes); large $h$ causes high bias (oversmoothed density)."""
-        },
-        "analogical": {
-            "summary": "The Topographic Mountain Map Metaphor",
-            "content": """**Looking at Mountains from Above:**
-A single summary number (like 'average elevation = 500m') tells you nothing about whether you're standing on a flat plateau or surrounded by deadly cliffs!
-A visualization (KDE / Histogram) is a topographic map that reveals the peaks, valleys, and chasms that summary numbers hide."""
-        },
-        "visual": {
-            "summary": "Bimodal vs Unimodal Density Geometry",
-            "content": """**Anscombe's Warning: Same Mean, Completely Different Reality!**
-```text
-Density                Density
-  ▲                      ▲
-  │        ┌───┐         │      ┌─┐       ┌─┐
-  │       ┌┘   └┐        │     ┌┘ └┐     ┌┘ └┐
-  │     ┌─┘     └─┐      │   ┌─┘   └─────┘   └─┐
-  └───┴─────────────►    └───┴─────────────────►
-      Unimodal (Mean=50)       Bimodal (Mean=50, but nobody is at 50!)
-```"""
-        },
-        "causal": {
-            "summary": "Cognitive visual bandwidth and hallucination prevention",
-            "content": """**Preventing Analytical Blindness:**
-Anscombe's Quartet proved that datasets with identical mean, variance, correlation, and regression lines can have completely different structures (curves, clusters, single outliers). Plotting data before modeling is your only safeguard against deceptive aggregate metrics."""
-        }
-    },
-
-    "S6": {
+    "CORRELATION_CAUSATION": {
         "title": "Correlation vs Causation & Fallacy Detection",
         "procedural": {
             "summary": "Spurious correlation audit procedure",

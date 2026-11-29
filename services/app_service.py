@@ -797,36 +797,25 @@ class AppService:
         }
 
     def _generate_modality_card(self, skill_code: str, modality: str) -> str:
-        """Generate perspective card content for a given modality."""
-        cards = {
-            "procedural": (
-                "**Procedural Mechanics:**\n"
-                "1. Compute the non-missing median: `m = df['col'].median()`\n"
-                "2. Identify boolean mask: `df['col'].isna()`\n"
-                "3. Substitute missing values: `df['col'] = df['col'].fillna(m)`"
-            ),
-            "formulaic": (
-                "**Mathematical Formulation:**\n"
-                "$$\\text{median}(X) = \\arg\\min_c \\sum_{i=1}^n |x_i - c|$$\n"
-                "The sample median minimizes $L_1$ loss, providing optimal resilience against extreme outlier distortions compared to the sample mean."
-            ),
-            "analogical": (
-                "**Conceptual Analogy:**\n"
-                "Imagine a group of 9 people standing in a line ordered by height. The median is the person standing exactly in the center (#5). Even if a 10-foot giant enters the room, the center person hardly moves, whereas the average height gets thrown completely off."
-            ),
-            "visual": (
-                "**Tabular State Transition:**\n"
-                "```text\n"
-                "Before: [22,  NaN,  28,  30,  NaN]  -> Median = 28\n"
-                "After:  [22,  28*,  28,  30,  28*]  (* Imputed values)\n"
-                "```"
-            ),
-            "causal": (
-                "**Causal Mechanics & Failure Modes:**\n"
-                "Why not mean imputation? If the data has positive skewness (e.g. income), mean imputation causes synthetic inflation of lower values, shifting the variance artificially downward and distorting downstream linear regression models."
-            ),
-        }
-        return cards.get(modality, cards["procedural"])
+        """Generate perspective card content dynamically for a given skill and modality."""
+        from ai.explanation_variety_engine import CANONICAL_EXPLANATION_BANK
+
+        clean_code = (skill_code or "S1").split(":")[0].strip().upper()
+        skill_data = CANONICAL_EXPLANATION_BANK.get(clean_code)
+        if not skill_data:
+            skill_data = CANONICAL_EXPLANATION_BANK.get("S1", {})
+
+        mod_data = skill_data.get(modality.lower(), {})
+        if isinstance(mod_data, dict):
+            summary = mod_data.get("summary", "")
+            content = mod_data.get("content", "")
+            if summary and not content.startswith(f"### {summary}"):
+                return f"### {summary}\n\n{content}"
+            return content
+        elif isinstance(mod_data, str):
+            return mod_data
+
+        return f"Explanation for skill {clean_code} ({modality}) is being calibrated."
 
     # -------------------------------------------------------------------------
     # Tasks & Safe Code Execution (Phase 3 & Phase 4)
