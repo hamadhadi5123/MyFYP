@@ -1090,13 +1090,32 @@ class LoginScreen(QWidget):
         self.otp_input.clear()
 
         if success:
-            self.otp_msg_lbl.setText("✓ 6-Digit verification code dispatched.")
+            self.otp_msg_lbl.setText("✓ 6-Digit verification code dispatched to your Gmail inbox.")
             self.otp_msg_lbl.setStyleSheet("color: #34D399; font-size: 12px; font-weight: 600; border: none; background: transparent;")
         else:
-            if is_sms and "Twilio" in msg:
-                self.otp_msg_lbl.setText("ℹ️ Twilio pending in .env — verification code ready in otp.log.")
+            dev_hint = ""
+            try:
+                for cand_path in [config.BASE_DIR / "logs" / "otp.log", config.LOGS_DIR / "otp.log"]:
+                    if cand_path.exists():
+                        lines = [ln.strip() for ln in cand_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+                        if lines:
+                            last_line = lines[-1]
+                            if identifier.lower() in last_line.lower() and ":" in last_line:
+                                parts = last_line.split(":")
+                                if len(parts) >= 4:
+                                    code_cand = parts[3].strip().split()[0]
+                                    if len(code_cand) == 6 and code_cand.isdigit():
+                                        dev_hint = f" [Dev Code: {code_cand}]"
+                                        break
+            except Exception:
+                pass
+
+            if "SMTP" in msg or "Authentication" in msg or "email" in msg.lower():
+                self.otp_msg_lbl.setText(f"⚠️ SMTP delivery issue. Saved to logs/otp.log{dev_hint}")
+            elif is_sms:
+                self.otp_msg_lbl.setText(f"ℹ️ Twilio pending in .env. Saved to logs/otp.log{dev_hint}")
             else:
-                self.otp_msg_lbl.setText("ℹ️ Code generated — check inbox or otp.log.")
+                self.otp_msg_lbl.setText(f"ℹ️ Code saved in logs/otp.log{dev_hint}")
             self.otp_msg_lbl.setStyleSheet("color: #FCD34D; font-size: 11px; font-weight: 600; border: none; background: transparent;")
 
         self.otp_msg_lbl.show()

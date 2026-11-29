@@ -6,7 +6,6 @@ and UI theme defaults.
 
 from pathlib import Path
 import os
-import platformdirs
 from dotenv import load_dotenv
 
 # Base project directory
@@ -23,6 +22,7 @@ APP_TEAM = ["Muhammad Hamad Asghar", "Muhammad Aftab Asghar"]
 
 # Storage paths: Store database, uploads, and logs in OS user data dir (%APPDATA%/DataMind)
 try:
+    import platformdirs
     USER_DATA_DIR = Path(platformdirs.user_data_dir(APP_NAME, appauthor=False))
     USER_LOG_DIR = Path(platformdirs.user_log_dir(APP_NAME, appauthor=False))
     USER_DATA_DIR.mkdir(parents=True, exist_ok=True)

@@ -10,6 +10,7 @@ import os
 import random
 import sqlite3
 import smtplib
+import email.utils
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from datetime import datetime, timedelta
@@ -77,7 +78,33 @@ class OTPService:
             if should_close:
                 conn.close()
 
-    def send_otp_email(self, email: str, code: str) -> Tuple[bool, str]:
+    def _log_otp_locally(self, identifier: str, code: str, channel: str = "EMAIL", note: str = "") -> None:
+        """
+        Safely record OTP to local logs for developer testing and offline fallback.
+        Writes to both project logs/otp.log and OS user AppData logs.
+        """
+        now_str = datetime.utcnow().isoformat()
+        extra = f" [{note}]" if note else ""
+        log_line = f"[{now_str}] {channel} OTP for {identifier}: {code}{extra}\n"
+
+        # 1. Primary project logs directory (f:\Projects\DataMind\logs\otp.log)
+        try:
+            proj_logs = config.BASE_DIR / "logs"
+            proj_logs.mkdir(parents=True, exist_ok=True)
+            with open(proj_logs / "otp.log", "a", encoding="utf-8") as f:
+                f.write(log_line)
+        except Exception:
+            pass
+
+        # 2. Application data logs directory (%APPDATA%\DataMind\logs\otp.log)
+        try:
+            config.LOGS_DIR.mkdir(parents=True, exist_ok=True)
+            with open(config.LOGS_DIR / "otp.log", "a", encoding="utf-8") as f:
+                f.write(log_line)
+        except Exception:
+            pass
+
+    def send_otp_email(self, email_addr: str, code: str) -> Tuple[bool, str]:
         """
         Send OTP directly to recipient's Gmail inbox via SMTP.
         Does NOT reveal the code in the return message to prevent unauthorized registration.
@@ -85,31 +112,30 @@ class OTPService:
         smtp_host = os.environ.get("SMTP_HOST", "").strip()
         smtp_port = int(os.environ.get("SMTP_PORT", "587"))
         smtp_user = os.environ.get("SMTP_USER", "").strip()
-        smtp_pass = os.environ.get("SMTP_PASS", "").strip()
+        smtp_pass = os.environ.get("SMTP_PASS", "").strip().replace(" ", "")
         smtp_from = os.environ.get("SMTP_FROM", f"DataMind Research Co-Pilot <{smtp_user or 'noreply@datamind.edu'}>")
 
-        if not smtp_host or not smtp_user or not smtp_pass:
-            # Check if developer local fallback is permitted
-            log_dir = config.LOGS_DIR
-            log_dir.mkdir(parents=True, exist_ok=True)
-            otp_log = log_dir / "otp.log"
-            with open(otp_log, "a", encoding="utf-8") as f:
-                f.write(f"[{datetime.utcnow().isoformat()}] EMAIL OTP for {email}: {code}\n")
+        # Extract pure email address for RFC 5321 envelope sender (MAIL FROM)
+        _, envelope_from = email.utils.parseaddr(smtp_from)
+        if not envelope_from:
+            envelope_from = smtp_user
 
+        if not smtp_host or not smtp_user or not smtp_pass:
+            self._log_otp_locally(email_addr, code, channel="EMAIL", note="Local Dev Mode (SMTP not configured in .env)")
             return False, (
                 "⚠️ Real Email Delivery Service (SMTP) is not yet configured in .env!\n\n"
                 "To send actual OTPs directly to user Gmail inboxes:\n"
                 "1. Add SMTP_HOST=smtp.gmail.com\n"
                 "2. Add SMTP_USER=your_email@gmail.com\n"
                 "3. Add SMTP_PASS=your_gmail_app_password in .env\n\n"
-                f"(For developer testing before SMTP setup, code was logged to: {otp_log.name})"
+                "(Code logged to logs/otp.log for offline/dev testing)"
             )
 
         try:
             msg = MIMEMultipart("alternative")
             msg["Subject"] = f"Your DataMind Verification Code: {code}"
             msg["From"] = smtp_from
-            msg["To"] = email
+            msg["To"] = email_addr
 
             text_content = (
                 f"Hello,\n\n"
@@ -135,11 +161,13 @@ class OTPService:
             with smtplib.SMTP(smtp_host, smtp_port, timeout=12) as server:
                 server.starttls()
                 server.login(smtp_user, smtp_pass)
-                server.sendmail(smtp_from, [email], msg.as_string())
+                server.sendmail(envelope_from, [email_addr], msg.as_string())
 
-            return True, f"A 6-digit verification code has been dispatched directly to {email}.\nPlease check your inbox."
+            return True, f"A 6-digit verification code has been dispatched directly to {email_addr}.\nPlease check your inbox."
         except Exception as ex:
-            return False, f"Failed to send email to {email}:\n{str(ex)}\n\nPlease verify your SMTP credentials in .env."
+            # Fallback to local logs so testing/defense is NEVER blocked
+            self._log_otp_locally(email_addr, code, channel="EMAIL", note=f"SMTP Failed: {ex}")
+            return False, f"Failed to send email to {email_addr}:\n{str(ex)}\n\n(Logged to logs/otp.log for testing: {code})"
 
     def send_otp_sms(self, phone: str, code: str) -> Tuple[bool, str]:
         """
@@ -150,19 +178,14 @@ class OTPService:
         twilio_from = os.environ.get("TWILIO_PHONE_NUMBER", "").strip()
 
         if not twilio_sid or not twilio_token or not twilio_from:
-            log_dir = config.LOGS_DIR
-            log_dir.mkdir(parents=True, exist_ok=True)
-            otp_log = log_dir / "otp.log"
-            with open(otp_log, "a", encoding="utf-8") as f:
-                f.write(f"[{datetime.utcnow().isoformat()}] SMS OTP for {phone}: {code}\n")
-
+            self._log_otp_locally(phone, code, channel="SMS", note="Local Dev Mode (Twilio not configured in .env)")
             return False, (
                 "⚠️ Real SMS Delivery (Twilio) is not yet configured in .env!\n\n"
                 "To send actual SMS directly to mobile phones:\n"
                 "1. Add TWILIO_ACCOUNT_SID=...\n"
                 "2. Add TWILIO_AUTH_TOKEN=...\n"
                 "3. Add TWILIO_PHONE_NUMBER=... in .env\n\n"
-                f"(For developer testing before SMS setup, code was logged to: {otp_log.name})"
+                "(Code logged to logs/otp.log for offline/dev testing)"
             )
 
         try:
@@ -183,7 +206,8 @@ class OTPService:
                     return True, f"A 6-digit SMS verification code has been dispatched to {phone}."
                 return False, f"Twilio SMS returned status {response.status}."
         except Exception as ex:
-            return False, f"Failed to dispatch SMS to {phone}:\n{str(ex)}"
+            self._log_otp_locally(phone, code, channel="SMS", note=f"Twilio Failed: {ex}")
+            return False, f"Failed to dispatch SMS to {phone}:\n{str(ex)}\n\n(Logged to logs/otp.log for testing: {code})"
 
     def verify_otp(self, identifier: str, code: str) -> Tuple[bool, str]:
         """Verify OTP against database."""

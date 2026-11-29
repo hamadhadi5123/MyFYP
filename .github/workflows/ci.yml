@@ -10,6 +10,8 @@ jobs:
   test-and-verify:
     name: Build & Test Verification
     runs-on: windows-latest
+    env:
+      QT_QPA_PLATFORM: offscreen
 
     steps:
       - name: Checkout Code
@@ -32,4 +34,4 @@ jobs:
 
       - name: Run Test Battery (Pytest)
         run: |
-          pytest -v --tb=short tests/test_desktop_ui.py tests/test_study_protocols.py tests/test_assessments.py
+          pytest -v --tb=short tests/test_desktop_ui.py tests/test_study_protocols.py tests/test_assessments.py tests/test_role_management.py tests/test_otp_service.py
