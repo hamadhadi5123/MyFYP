@@ -144,15 +144,15 @@ class CopilotScreen(QWidget):
 
         # Python Code Editor
         editor_header = QHBoxLayout()
-        lbl_editor = QLabel("Python Solution Workspace:")
-        lbl_editor.setStyleSheet("font-weight: 700; font-size: 13px;")
-        editor_header.addWidget(lbl_editor)
+        self.lbl_editor = QLabel("Python Solution Workspace:")
+        self.lbl_editor.setStyleSheet("font-weight: 700; font-size: 13px;")
+        editor_header.addWidget(self.lbl_editor)
         editor_header.addStretch()
 
-        reset_code_btn = QPushButton("Reset Template")
-        reset_code_btn.setProperty("class", "secondaryBtn")
-        reset_code_btn.clicked.connect(self.reset_code_editor)
-        editor_header.addWidget(reset_code_btn)
+        self.reset_code_btn = QPushButton("Reset Template")
+        self.reset_code_btn.setProperty("class", "secondaryBtn")
+        self.reset_code_btn.clicked.connect(self.reset_code_editor)
+        editor_header.addWidget(self.reset_code_btn)
         right_layout.addLayout(editor_header)
 
         self.code_editor = QPlainTextEdit()
@@ -161,9 +161,9 @@ class CopilotScreen(QWidget):
         right_layout.addWidget(self.code_editor, stretch=1)
 
         # Metacognitive Confidence Slider (1 to 5)
-        conf_card = QFrame()
-        conf_card.setProperty("class", "card")
-        conf_layout = QVBoxLayout(conf_card)
+        self.conf_card = QFrame()
+        self.conf_card.setProperty("class", "card")
+        conf_layout = QVBoxLayout(self.conf_card)
         conf_layout.setSpacing(6)
 
         conf_header = QHBoxLayout()
@@ -179,7 +179,7 @@ class CopilotScreen(QWidget):
         self.conf_slider.setValue(3)
         self.conf_slider.valueChanged.connect(self.on_confidence_changed)
         conf_layout.addWidget(self.conf_slider)
-        right_layout.addWidget(conf_card)
+        right_layout.addWidget(self.conf_card)
 
         # Run Button
         self.run_btn = QPushButton("▶  Run && Verify Solution")
@@ -213,15 +213,26 @@ class CopilotScreen(QWidget):
         if email == "muhammadhamadasghar@gmail.com":
             role = "admin"
 
-        if role in ("instructor", "admin"):
+        is_student = (role == "student")
+
+        # Dynamic Student vs Instructor/Admin View Isolation
+        self.conf_card.setVisible(is_student)
+        self.run_btn.setVisible(is_student)
+        self.terminal_output.setVisible(is_student)
+
+        if not is_student:
             self.dial_notice.setText(f"ℹ️ Scaffolding Dial Inactive ({role.title()} Preview Mode)")
             self.dial_notice.show()
             self.dial_widget.setEnabled(False)
+            self.lbl_editor.setText("💡 Expected Model Solution (Reference Implementation):")
+            self.reset_code_btn.setText("📋 Reload Reference Code")
         else:
             self.dial_notice.hide()
             self.dial_widget.setEnabled(True)
             dial = self.service.get_dial_state(self.active_skill_code)
             self.dial_widget.set_level(dial["level"], dial["probability"])
+            self.lbl_editor.setText("Python Solution Workspace:")
+            self.reset_code_btn.setText("Reset Template")
 
         # Load active task probe
         task = self.service.get_current_task(self.active_skill_code)
@@ -230,20 +241,32 @@ class CopilotScreen(QWidget):
         target_col = task.get("target_column", "Col")
         self.target_col_badge.setText(f"Target: {target_col}")
 
-        # Seed code editor with skeleton if Level 2 (student only)
-        dial_lvl = self.service.get_dial_state(self.active_skill_code)["level"] if role == "student" else 0
-        if dial_lvl == 2:
-            self.code_editor.setPlainText(
-                f"# Level 2 Faded Skeleton for {self.active_skill_code}:\n"
-                f"col = '{target_col}'\n"
-                f"# Fill in the missing syntax method in the blank below:\n"
-                f"df[col] = df[col].fillna(df[col].___())\n"
-            )
-        elif not self.code_editor.toPlainText().strip():
-            self.code_editor.setPlainText(
-                f"# Active dataset available as 'df'\n"
-                f"# Column: {target_col}\n\n"
-            )
+        # Seed code editor
+        if not is_student:
+            ref_sol = task.get("reference_solution", "# Reference solution not available.")
+            if not self.code_editor.toPlainText().strip():
+                self.code_editor.setPlainText(
+                    f"# ==========================================================\n"
+                    f"# 💡 Canonical Model Solution ({role.title()} Reference View)\n"
+                    f"# Skill: {self.active_skill_code}  •  Task: {task.get('title', 'Task')}\n"
+                    f"# Target Column: {target_col}\n"
+                    f"# ==========================================================\n\n"
+                    f"{ref_sol}\n"
+                )
+        else:
+            dial_lvl = self.service.get_dial_state(self.active_skill_code)["level"]
+            if dial_lvl == 2:
+                self.code_editor.setPlainText(
+                    f"# Level 2 Faded Skeleton for {self.active_skill_code}:\n"
+                    f"col = '{target_col}'\n"
+                    f"# Fill in the missing syntax method in the blank below:\n"
+                    f"df[col] = df[col].fillna(df[col].___())\n"
+                )
+            elif not self.code_editor.toPlainText().strip():
+                self.code_editor.setPlainText(
+                    f"# Active dataset available as 'df'\n"
+                    f"# Column: {target_col}\n\n"
+                )
 
     def set_active_skill(self, skill_code: str):
         self.active_skill_code = skill_code
