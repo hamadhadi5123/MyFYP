@@ -427,6 +427,28 @@ class AppService:
         finally:
             self._close_conn_if_needed(conn)
 
+    def register_instructor_by_admin(
+        self,
+        full_name: str,
+        email: str,
+        password: str,
+    ) -> Tuple[bool, str, Optional[int]]:
+        """Directly register a Teacher/Instructor account (System Superadmin only)."""
+        user = self.get_current_user()
+        if not user or user.get("role") != "admin":
+            return False, "Unauthorized: Only System Superadmin can register instructor accounts.", None
+
+        conn = self.get_connection()
+        try:
+            auth = AuthService(conn)
+            return auth.admin_create_instructor(
+                full_name=full_name,
+                email=email,
+                password=password,
+            )
+        finally:
+            self._close_conn_if_needed(conn)
+
     # -------------------------------------------------------------------------
     # Dataset Management
     # -------------------------------------------------------------------------

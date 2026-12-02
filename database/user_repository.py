@@ -17,20 +17,29 @@ class UserRepository:
         email: str,
         password_hash: str,
         password_salt: str,
-        is_active: int = 1
+        is_active: int = 1,
+        role: str = "student",
     ) -> int:
         """
         Insert a new user record. Returns the generated user ID.
         Raises sqlite3.IntegrityError if email already exists.
         """
-        assigned_role = "admin" if email.strip().lower() == "muhammadhamadasghar@gmail.com" else "student"
+        clean_email = email.strip().lower()
+        clean_role = (role or "student").strip().lower()
+        if clean_email == "muhammadhamadasghar@gmail.com":
+            assigned_role = "admin"
+        elif clean_role in ("student", "instructor", "researcher"):
+            assigned_role = clean_role
+        else:
+            assigned_role = "student"
+
         query = """
             INSERT INTO users (full_name, email, password_hash, password_salt, is_active, role)
             VALUES (?, ?, ?, ?, ?, ?)
         """
         with self.conn:
             cursor = self.conn.cursor()
-            cursor.execute(query, (full_name.strip(), email.strip().lower(), password_hash, password_salt, is_active, assigned_role))
+            cursor.execute(query, (full_name.strip(), clean_email, password_hash, password_salt, is_active, assigned_role))
             return cursor.lastrowid
 
     def get_by_email(self, email: str) -> Optional[Dict[str, Any]]:

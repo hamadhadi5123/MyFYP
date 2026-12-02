@@ -133,6 +133,58 @@ class AuthService:
             if should_close:
                 conn.close()
 
+    def admin_create_instructor(
+        self,
+        full_name: str,
+        email: str,
+        password: str,
+    ) -> Tuple[bool, str, Optional[int]]:
+        """
+        Directly provision a Faculty/Instructor account by System Admin (bypasses student self-signup/OTP).
+        """
+        valid_name, err = validate_full_name(full_name)
+        if not valid_name:
+            return False, err, None
+
+        valid_email, err = validate_email(email)
+        if not valid_email:
+            return False, err, None
+
+        valid_pass, err = validate_password(password)
+        if not valid_pass:
+            return False, err, None
+
+        conn = self._get_connection()
+        should_close = self.conn is None
+        try:
+            user_repo = UserRepository(conn)
+            settings_repo = SettingsRepository(conn)
+
+            if user_repo.email_exists(email):
+                return False, "An account with this email address already exists.", None
+
+            password_hash, password_salt = self.hash_password(password)
+            user_id = user_repo.create_user(
+                full_name=full_name,
+                email=email,
+                password_hash=password_hash,
+                password_salt=password_salt,
+                role="instructor",
+            )
+            settings_repo.create_default_settings(
+                user_id=user_id,
+                theme=config.DEFAULT_THEME,
+                autonomy_level=config.DEFAULT_AUTONOMY_LEVEL,
+            )
+            return True, f"Instructor account for '{full_name.strip()}' registered successfully.", user_id
+        except sqlite3.IntegrityError:
+            return False, "An account with this email address already exists.", None
+        except Exception as ex:
+            return False, f"Failed to register instructor: {str(ex)}", None
+        finally:
+            if should_close:
+                conn.close()
+
     def login(self, email: str, password: str) -> Tuple[bool, str, Optional[Dict[str, Any]]]:
         """
         Authenticate user credentials and create active session.

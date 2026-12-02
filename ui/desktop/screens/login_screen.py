@@ -732,7 +732,16 @@ class LoginScreen(QWidget):
         signup_layout.addWidget(self.reg_msg_lbl)
         signup_layout.addSpacing(2)
         signup_layout.addWidget(self.reg_send_otp_btn)
-        signup_layout.addSpacing(6)
+        signup_layout.addSpacing(4)
+
+        self.signup_role_note = QLabel(
+            "ℹ️ Public sign-up creates a Student account. Teachers/Instructors are registered directly by the System Admin."
+        )
+        self.signup_role_note.setWordWrap(True)
+        self.signup_role_note.setAlignment(Qt.AlignCenter)
+        self.signup_role_note.setStyleSheet("color: #94A3B8; font-size: 11px; border: none; background: transparent;")
+        signup_layout.addWidget(self.signup_role_note)
+        signup_layout.addSpacing(4)
 
         already_row = QHBoxLayout()
         already_lbl = QLabel("Already have an account?")

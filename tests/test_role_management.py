@@ -133,3 +133,73 @@ def test_instructor_cohort_analytics(test_db):
     assert "skills_breakdown" in analytics
     assert len(analytics["skills_breakdown"]) == 6
     assert "student_roster" in analytics
+    svc.logout()
+
+
+def test_admin_directly_registers_instructor_without_signup():
+    import os
+    os.environ["QT_QPA_PLATFORM"] = "offscreen"
+    from PySide6.QtWidgets import QApplication, QDialog
+    from ui.desktop.screens.admin_study_screen import AdminStudyScreen, RegisterInstructorDialog
+
+    svc = AppService(":memory:")
+
+    # 1. Student cannot register an instructor
+    svc.login_quick_demo(role="student")
+    ok_unauth, msg_unauth, uid_unauth = svc.register_instructor_by_admin("Fake Prof", "fakeprof@uni.edu", "ProfPass123")
+    assert ok_unauth is False
+    assert "Unauthorized" in msg_unauth
+    assert uid_unauth is None
+
+    # 2. Superadmin can directly register an instructor without OTP
+    svc.session.login({
+        "id": 9,
+        "full_name": "Muhammad Hamad Asghar",
+        "email": "muhammadhamadasghar@gmail.com",
+        "role": "admin",
+        "study_arm": "treatment"
+    })
+    ok_admin, msg_admin, new_uid = svc.register_instructor_by_admin(
+        "Dr. Aftab Asghar",
+        "aftab.faculty@riphah.edu.pk",
+        "FacultyPass123"
+    )
+    assert ok_admin is True
+    assert new_uid is not None
+
+    # 3. Teacher can immediately log in without self-signup
+    svc.logout()
+    ok_login, _, logged_user = svc.login("aftab.faculty@riphah.edu.pk", "FacultyPass123")
+    assert ok_login is True
+    assert logged_user is not None
+    assert logged_user["role"] == "instructor"
+    assert svc.get_current_user()["role"] == "instructor"
+
+    # 4. UI dialog offscreen test as Admin
+    svc.session.login({
+        "id": 9,
+        "full_name": "Muhammad Hamad Asghar",
+        "email": "muhammadhamadasghar@gmail.com",
+        "role": "admin",
+        "study_arm": "treatment"
+    })
+    app = QApplication.instance() or QApplication([])
+    admin_scr = AdminStudyScreen(svc)
+    admin_scr.show()
+    app.processEvents()
+    assert hasattr(admin_scr, "register_teacher_btn")
+
+    dlg = RegisterInstructorDialog(svc, parent=admin_scr)
+    dlg.name_input.setText("Prof. Sara Khan")
+    dlg.email_input.setText("sara.faculty@uni.edu")
+    dlg._generate_password()
+    assert len(dlg.pass_input.text()) >= 10
+    dlg._handle_submit()
+    assert dlg.result() == QDialog.Accepted
+
+    # Confirm instructor shows up in Admin table
+    admin_scr.refresh_users_table()
+    emails = [admin_scr.user_table.item(r, 2).text() for r in range(admin_scr.user_table.rowCount())]
+    assert "sara.faculty@uni.edu" in emails
+    assert "aftab.faculty@riphah.edu.pk" in emails
+    svc.logout()

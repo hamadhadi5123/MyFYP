@@ -10,12 +10,162 @@ Features:
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QFrame, QTableWidget, QTableWidgetItem, QFileDialog,
-    QMessageBox, QHeaderView, QTabWidget
+    QMessageBox, QHeaderView, QTabWidget, QDialog, QLineEdit
 )
 from PySide6.QtCore import Qt
+import secrets
+import string
 from services.app_service import AppService
 from services.trace import TraceLogger
 from ui.theme import is_dark_theme
+
+
+class RegisterInstructorDialog(QDialog):
+    """Modal dialog allowing the System Admin to directly create a Teacher/Instructor account."""
+
+    def __init__(self, service: AppService, parent=None):
+        super().__init__(parent)
+        self.service = service
+        self.created_email = ""
+        self.created_password = ""
+        self.setWindowTitle("Register New Teacher (Instructor)")
+        self.setFixedSize(460, 410)
+        self._init_ui()
+
+    def _init_ui(self):
+        dark = is_dark_theme()
+        bg = "#0B1120" if dark else "#F8FAFC"
+        fg = "#F8FAFC" if dark else "#0F172A"
+        muted = "#94A3B8" if dark else "#475569"
+        inp_bg = "#111827" if dark else "#FFFFFF"
+        inp_border = "#334155" if dark else "#CBD5E1"
+
+        self.setStyleSheet(f"QDialog {{ background-color: {bg}; color: {fg}; }}")
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 24, 24, 24)
+        layout.setSpacing(12)
+
+        title = QLabel("👨‍🏫 Register Teacher / Instructor")
+        title.setStyleSheet(f"font-size: 17px; font-weight: 800; color: {fg}; background: transparent; border: none;")
+        subtitle = QLabel("Directly provision a verified Faculty account. No self-signup or OTP needed.")
+        subtitle.setWordWrap(True)
+        subtitle.setStyleSheet(f"font-size: 12px; color: {muted}; background: transparent; border: none;")
+        layout.addWidget(title)
+        layout.addWidget(subtitle)
+
+        lbl_css = f"font-size: 12px; font-weight: 700; color: {fg}; background: transparent; border: none;"
+        inp_css = (
+            f"QLineEdit {{ background-color: {inp_bg}; border: 1.5px solid {inp_border}; color: {fg}; "
+            f"border-radius: 8px; padding: 0 12px; font-size: 13px; }} "
+            f"QLineEdit:focus {{ border-color: #6366F1; }}"
+        )
+
+        lbl_name = QLabel("Teacher Full Name:")
+        lbl_name.setStyleSheet(lbl_css)
+        self.name_input = QLineEdit()
+        self.name_input.setPlaceholderText("e.g. Dr. Aftab Asghar")
+        self.name_input.setFixedHeight(38)
+        self.name_input.setStyleSheet(inp_css)
+
+        lbl_email = QLabel("Teacher Email:")
+        lbl_email.setStyleSheet(lbl_css)
+        self.email_input = QLineEdit()
+        self.email_input.setPlaceholderText("e.g. teacher@university.edu")
+        self.email_input.setFixedHeight(38)
+        self.email_input.setStyleSheet(inp_css)
+
+        lbl_pass = QLabel("Initial Password (min 8 chars, Upper + Lower + Digit):")
+        lbl_pass.setStyleSheet(lbl_css)
+        pass_row = QHBoxLayout()
+        pass_row.setSpacing(6)
+        self.pass_input = QLineEdit()
+        self.pass_input.setPlaceholderText("Enter or generate password")
+        self.pass_input.setEchoMode(QLineEdit.Password)
+        self.pass_input.setFixedHeight(38)
+        self.pass_input.setStyleSheet(inp_css)
+        pass_row.addWidget(self.pass_input, stretch=1)
+
+        self.eye_btn = QPushButton("👁")
+        self.eye_btn.setFixedSize(38, 38)
+        self.eye_btn.setCursor(Qt.PointingHandCursor)
+        self.eye_btn.setProperty("class", "secondaryBtn")
+        self.eye_btn.clicked.connect(self._toggle_pass)
+        pass_row.addWidget(self.eye_btn)
+
+        self.gen_btn = QPushButton("🎲 Generate")
+        self.gen_btn.setFixedHeight(38)
+        self.gen_btn.setCursor(Qt.PointingHandCursor)
+        self.gen_btn.setProperty("class", "secondaryBtn")
+        self.gen_btn.clicked.connect(self._generate_password)
+        pass_row.addWidget(self.gen_btn)
+
+        self.status_lbl = QLabel("")
+        self.status_lbl.setWordWrap(True)
+        self.status_lbl.setStyleSheet("color: #EF4444; font-size: 12px; font-weight: 600; background: transparent; border: none;")
+        self.status_lbl.hide()
+
+        layout.addWidget(lbl_name)
+        layout.addWidget(self.name_input)
+        layout.addWidget(lbl_email)
+        layout.addWidget(self.email_input)
+        layout.addWidget(lbl_pass)
+        layout.addLayout(pass_row)
+        layout.addWidget(self.status_lbl)
+        layout.addStretch()
+
+        btn_row = QHBoxLayout()
+        btn_row.setSpacing(10)
+        cancel_btn = QPushButton("Cancel")
+        cancel_btn.setFixedHeight(40)
+        cancel_btn.setProperty("class", "secondaryBtn")
+        cancel_btn.clicked.connect(self.reject)
+
+        self.submit_btn = QPushButton("✓ Register Instructor")
+        self.submit_btn.setFixedHeight(40)
+        self.submit_btn.setCursor(Qt.PointingHandCursor)
+        self.submit_btn.setStyleSheet(
+            "QPushButton { background-color: #4F46E5; color: #FFFFFF; font-weight: 700; border-radius: 8px; border: 1px solid #6366F1; padding: 0 16px; } "
+            "QPushButton:hover { background-color: #4338CA; }"
+        )
+        self.submit_btn.clicked.connect(self._handle_submit)
+
+        btn_row.addWidget(cancel_btn, 1)
+        btn_row.addWidget(self.submit_btn, 2)
+        layout.addLayout(btn_row)
+
+    def _toggle_pass(self):
+        if self.pass_input.echoMode() == QLineEdit.Password:
+            self.pass_input.setEchoMode(QLineEdit.Normal)
+            self.eye_btn.setText("🔒")
+        else:
+            self.pass_input.setEchoMode(QLineEdit.Password)
+            self.eye_btn.setText("👁")
+
+    def _generate_password(self):
+        upper = secrets.choice(string.ascii_uppercase)
+        lower = secrets.choice(string.ascii_lowercase)
+        digit = secrets.choice(string.digits)
+        rest = "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(7))
+        chars = list(f"Dm{upper}{lower}{digit}{rest}")
+        secrets.SystemRandom().shuffle(chars)
+        pw = "".join(chars)
+        self.pass_input.setText(pw)
+        self.pass_input.setEchoMode(QLineEdit.Normal)
+        self.eye_btn.setText("🔒")
+
+    def _handle_submit(self):
+        name = self.name_input.text().strip()
+        email = self.email_input.text().strip()
+        password = self.pass_input.text()
+        ok, msg, _ = self.service.register_instructor_by_admin(name, email, password)
+        if ok:
+            self.created_email = email
+            self.created_password = password
+            self.accept()
+        else:
+            self.status_lbl.setText(f"⚠️ {msg}")
+            self.status_lbl.show()
 
 
 class AdminStudyScreen(QWidget):
@@ -80,8 +230,13 @@ class AdminStudyScreen(QWidget):
         ut_layout.setSpacing(10)
 
         ut_header = QHBoxLayout()
-        ut_header.addWidget(QLabel("<b>Registered Users & Role Delegation:</b> (Promote / Demote Instructors)"))
+        ut_header.addWidget(QLabel("<b>Faculty Provisioning & User Role Delegation:</b> (Register Teachers directly or Promote/Demote users)"))
         ut_header.addStretch()
+
+        self.register_teacher_btn = QPushButton("👨‍🏫 + Register New Teacher")
+        self.register_teacher_btn.setProperty("class", "primaryBtn")
+        self.register_teacher_btn.clicked.connect(self.handle_open_register_teacher)
+        ut_header.addWidget(self.register_teacher_btn)
 
         refresh_users_btn = QPushButton("Refresh Users")
         refresh_users_btn.setProperty("class", "secondaryBtn")
@@ -274,6 +429,20 @@ class AdminStudyScreen(QWidget):
                 self.refresh_users_table()
             else:
                 QMessageBox.warning(self, "Error", msg)
+
+    def handle_open_register_teacher(self):
+        """Open Admin modal to register an Instructor account directly without public signup."""
+        dlg = RegisterInstructorDialog(self.service, parent=self)
+        if dlg.exec() == QDialog.Accepted:
+            self.refresh_users_table()
+            QMessageBox.information(
+                self,
+                "Instructor Registered",
+                f"Teacher account created successfully!\n\n"
+                f"Email: {dlg.created_email}\n"
+                f"Password: {dlg.created_password}\n\n"
+                f"The teacher can now sign in directly using these credentials."
+            )
 
     def refresh_traces_table(self):
         try:
