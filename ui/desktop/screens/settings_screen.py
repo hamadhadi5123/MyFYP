@@ -31,7 +31,13 @@ class SettingsScreen(QWidget):
     def __init__(self, service: AppService, parent=None):
         super().__init__(parent)
         self.service = service
+        self._role_override = None
         self.init_ui()
+
+    def set_role_context(self, role: str = None):
+        """Sync UI visibility role context (called by MainWindow on login/logout)."""
+        self._role_override = str(role).lower() if role else None
+        self.refresh_screen()
 
     def init_ui(self):
         root_layout = QVBoxLayout(self)
@@ -40,6 +46,7 @@ class SettingsScreen(QWidget):
 
         scroll_area = QScrollArea()
         scroll_area.setWidgetResizable(True)
+        scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         scroll_area.setFrameShape(QFrame.NoFrame)
         scroll_area.setStyleSheet("QScrollArea { background: transparent; border: none; }")
 
@@ -53,12 +60,13 @@ class SettingsScreen(QWidget):
         # Title
         title_col = QVBoxLayout()
         title_col.setSpacing(4)
-        title = QLabel("Settings & Credentials")
+        title = QLabel("Settings")
         title.setProperty("class", "title")
-        subtitle = QLabel("Configure your user profile, display themes, and secure operating system keyring credentials")
-        subtitle.setProperty("class", "muted")
+        self.subtitle_lbl = QLabel("Configure your user profile and display theme preferences")
+        self.subtitle_lbl.setProperty("class", "muted")
+        self.subtitle_lbl.setWordWrap(True)
         title_col.addWidget(title)
-        title_col.addWidget(subtitle)
+        title_col.addWidget(self.subtitle_lbl)
         main_layout.addLayout(title_col)
 
         # Section 0: User Profile
@@ -70,6 +78,7 @@ class SettingsScreen(QWidget):
         pc_layout.addWidget(QLabel("<b>User Profile & Display Name:</b>"))
         name_desc = QLabel("Your display name is shown in the navigation sidebar, study reports, and dashboard.")
         name_desc.setProperty("class", "muted")
+        name_desc.setWordWrap(True)
         pc_layout.addWidget(name_desc)
 
         info_row = QHBoxLayout()
@@ -119,8 +128,9 @@ class SettingsScreen(QWidget):
         tc_layout.addLayout(theme_row)
         main_layout.addWidget(theme_card)
 
-        # Section 2: LLM Provider & Keyring Vault
-        llm_card = QFrame()
+        # Section 2: LLM Provider & Keyring Vault (Admin-Only System Configuration)
+        self.llm_card = QFrame()
+        llm_card = self.llm_card
         llm_card.setProperty("class", "card")
         lc_layout = QVBoxLayout(llm_card)
         lc_layout.setSpacing(10)
@@ -311,14 +321,28 @@ class SettingsScreen(QWidget):
             self.key_status.setText("⚙️ Deterministic rule-based pedagogical tutor active. Zero internet or API keys needed.")
 
     def refresh_screen(self):
-        # Refresh current user display name
+        # Refresh current user display name & role-scoped settings visibility
         user = self.service.get_current_user()
         if user and hasattr(self, 'profile_name_input'):
             self.profile_name_input.setText(user.get("full_name", ""))
             if hasattr(self, 'profile_status_lbl'):
                 self.profile_status_lbl.hide()
 
-        # Sync active provider combo
+        role = self._role_override or str((user or {}).get("role", "student") or "student").lower()
+        email = str((user or {}).get("email", "") or "").strip().lower()
+        is_admin = (role == "admin" or (self._role_override is None and email == "muhammadhamadasghar@gmail.com"))
+
+        if hasattr(self, "llm_card"):
+            if is_admin:
+                self.llm_card.show()
+                if hasattr(self, "subtitle_lbl"):
+                    self.subtitle_lbl.setText("Configure your user profile, display themes, and system AI provider credentials")
+            else:
+                self.llm_card.hide()
+                if hasattr(self, "subtitle_lbl"):
+                    self.subtitle_lbl.setText("Configure your user profile and display theme preferences")
+
+        # Sync active provider combo (kept updated for Admin)
         active_provider = self.service.get_active_provider()
         provider_map = {"gemini": 0, "groq": 1, "ollama": 2, "offline": 3}
         idx = provider_map.get(active_provider, 0)

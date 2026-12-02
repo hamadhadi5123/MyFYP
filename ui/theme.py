@@ -585,7 +585,8 @@ QTabBar::tab:hover:!selected {
     color: #E2E8F0;
 }
 
-QTabWidget#facultyTabs QTabBar::tab {
+QTabWidget#facultyTabs QTabBar::tab,
+QTabWidget#adminTabs QTabBar::tab {
     padding: 8px 14px;
     font-size: 12px;
 }
@@ -1433,7 +1434,8 @@ QTabBar::tab:selected {
     border-bottom: 2px solid #4F46E5;
 }
 
-QTabWidget#facultyTabs QTabBar::tab {
+QTabWidget#facultyTabs QTabBar::tab,
+QTabWidget#adminTabs QTabBar::tab {
     padding: 8px 14px;
     font-size: 12px;
 }

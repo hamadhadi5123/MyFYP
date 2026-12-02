@@ -114,39 +114,54 @@ def test_app_service_rag_end_to_end_and_live_dataset():
     svc.logout()
 
 
-def test_instructor_screen_rag_tab_ui():
+def test_role_split_course_material_and_admin_rag_ui():
     os.environ["QT_QPA_PLATFORM"] = "offscreen"
     from PySide6.QtWidgets import QApplication
     from ui.desktop.screens.instructor_screen import InstructorScreen
+    from ui.desktop.screens.admin_study_screen import AdminStudyScreen
 
     app = QApplication.instance() or QApplication([])
     svc = AppService(":memory:")
+
+    # 1. Faculty Portal focuses cleanly on 4 tabs (Cohort, Mastery, Questions, Course Material)
     svc.login_quick_demo(role="instructor")
-
-    scr = InstructorScreen(svc)
-    scr.show()
+    inst_scr = InstructorScreen(svc)
+    inst_scr.show()
     app.processEvents()
 
-    assert scr.tabs.count() >= 5
-    assert "Chunks:" in scr.rag_stats_lbl.text()
+    assert inst_scr.tabs.count() == 4
+    assert not hasattr(inst_scr, "rag_bench_btn")
+    assert "Document(s)" in inst_scr.mat_stats_lbl.text()
 
-    # Ingest quick note via UI handlers
-    scr.rag_note_title.setText("UI Test Policy")
-    scr.rag_note_body.setText("Min-Max scaling requires checking max minus min != 0.")
-    scr.rag_skill_combo.setCurrentText("S6")
-    scr.handle_ingest_rag_note()
+    inst_scr.mat_note_title.setText("UI Test Policy")
+    inst_scr.mat_note_body.setText("Min-Max scaling requires checking max minus min != 0.")
+    inst_scr.mat_skill_combo.setCurrentText("S6")
+    inst_scr.handle_ingest_material_note()
     app.processEvents()
-    assert "Indexed Note" in scr.rag_output_view.toPlainText()
+    assert "Added course note" in inst_scr.mat_status_lbl.text()
 
-    # Live retrieval inspector
-    scr.rag_query_input.setText("min minus max zero")
-    scr.rag_test_skill.setCurrentText("S6")
-    scr.handle_test_rag_retrieval()
+    # 2. Admin Portal hosts RAG System Diagnostics & Benchmarking (3 tabs: Users, Traces, RAG Diagnostics)
+    svc.session.login({
+        "id": 1,
+        "full_name": "Muhammad Hamad Asghar",
+        "email": "muhammadhamadasghar@gmail.com",
+        "role": "admin",
+        "study_arm": "treatment",
+    })
+    admin_scr = AdminStudyScreen(svc)
+    admin_scr.show()
     app.processEvents()
-    assert "Hybrid RAG Retrieval Results" in scr.rag_output_view.toPlainText()
 
-    # Benchmark via UI button
-    scr.handle_run_rag_benchmark()
+    assert admin_scr.tabs.count() == 3
+    assert "Chunks:" in admin_scr.rag_stats_lbl.text()
+
+    admin_scr.rag_query_input.setText("min minus max zero")
+    admin_scr.rag_test_skill.setCurrentText("S6")
+    admin_scr.handle_test_rag_retrieval()
     app.processEvents()
-    assert "Hit Rate @ 3" in scr.rag_output_view.toPlainText()
+    assert "Hybrid RAG Retrieval Results" in admin_scr.rag_output_view.toPlainText()
+
+    admin_scr.handle_run_rag_benchmark()
+    app.processEvents()
+    assert "Hit Rate @ 3" in admin_scr.rag_output_view.toPlainText()
     svc.logout()

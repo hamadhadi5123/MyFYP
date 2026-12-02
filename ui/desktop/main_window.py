@@ -103,7 +103,7 @@ class MainWindow(QMainWindow):
             ("assessments", "📝  Assessments"),
             ("progress", "📈  Learning Curves"),
             ("instructor", "👨‍🏫  Faculty Portal"),
-            ("admin", "🔬  Research & Study"),
+            ("admin", "🛡️  Admin Portal"),
             ("settings", "⚙️  Settings"),
         ]
 
@@ -206,21 +206,22 @@ class MainWindow(QMainWindow):
 
         self.current_user = dict(user_dict)
         self.current_user["role"] = role
+        if hasattr(self.screen_settings, "set_role_context"):
+            self.screen_settings.set_role_context(role)
 
         arm = user_dict.get("study_arm", "treatment").title()
         self.user_lbl.setText(name)
 
         # -------------------------------------------------------------
-        # Dynamic Role-Based Navigation & Screen Layout
-        # Strictly enforces the Summary Table matrix:
-        # - Student:    Personal Dashboard, Copilot (Dial Active), Deck, Datasets, Assessments, Personal Curves, Settings
-        # - Instructor: Faculty Portal (Cohort & Question Bank), Datasets Preview, Deck Preview, Copilot Preview, Settings
-        # - Admin:      Research & Study Panel, Faculty Portal (Cohort & Question Bank), Datasets Manager, Settings
+        # Dynamic Strict Role-Based Portal Separation
+        # - Admin:      Admin Portal (Users, Teachers, RCT Study, Traces, RAG Diagnostics), Settings (incl. AI Keys)
+        # - Instructor: Faculty Portal (Cohort, Mastery, Questions, Course Material), Co-Pilot Preview, Explanation Deck, Datasets, Settings
+        # - Student:    Dashboard, Co-Pilot Workspace, Explanation Deck, Datasets, Assessments, Learning Curves, Settings
         # -------------------------------------------------------------
         if role == "admin":
             self.role_lbl.setText("Admin | System Superuser")
             self.role_lbl.setStyleSheet("color: #F59E0B; font-weight: 700; font-size: 11px;")
-            admin_keys = {"admin", "instructor", "datasets", "settings"}
+            admin_keys = {"admin", "settings"}
             for k, btn in self.nav_buttons.items():
                 if k in admin_keys:
                     btn.show()
@@ -231,8 +232,7 @@ class MainWindow(QMainWindow):
         elif role == "instructor":
             self.role_lbl.setText("Instructor | Faculty")
             self.role_lbl.setStyleSheet("color: #38BDF8; font-weight: 700; font-size: 11px;")
-            # Instructor sees: Faculty Portal (Cohort, Skills, Question Bank, Curriculum Deck), Copilot Preview, Datasets, Settings
-            instructor_keys = {"instructor", "copilot", "datasets", "settings"}
+            instructor_keys = {"instructor", "copilot", "deck", "datasets", "settings"}
             for k, btn in self.nav_buttons.items():
                 if k in instructor_keys:
                     btn.show()
@@ -243,7 +243,6 @@ class MainWindow(QMainWindow):
         else:
             self.role_lbl.setText(f"Student | {arm}")
             self.role_lbl.setStyleSheet("color: #94A3B8; font-size: 11px;")
-            # Student sees: Dashboard, Copilot Workspace, Explanation Deck, Datasets, Assessments, Learning Curves, Settings
             student_keys = {"dashboard", "copilot", "deck", "datasets", "assessments", "progress", "settings"}
             for k, btn in self.nav_buttons.items():
                 if k in student_keys:
@@ -260,6 +259,8 @@ class MainWindow(QMainWindow):
     def handle_logout(self):
         self.service.logout()
         self.current_user = None
+        if hasattr(self.screen_settings, "set_role_context"):
+            self.screen_settings.set_role_context(None)
         self.user_lbl.setText("Learner")
         self.role_lbl.setText("Student | Treatment")
         self.role_lbl.setStyleSheet("color: #94A3B8; font-size: 11px;")
@@ -274,33 +275,22 @@ class MainWindow(QMainWindow):
         if ":" in screen_key:
             screen_key, sub_arg = screen_key.split(":", 1)
 
-        # RBAC Navigation Guard
+        # Strict RBAC Navigation Guard per Role Portal
         curr_user = getattr(self, "current_user", None) or self.service.get_current_user() or {}
         curr_email = (curr_user.get("email", "") or "").strip().lower()
         curr_role = str(curr_user.get("role", "student") or "student").lower()
         if curr_email == "muhammadhamadasghar@gmail.com":
             curr_role = "admin"
-        is_admin = (curr_role == "admin")
-        is_instructor = (is_admin or curr_role == "instructor")
 
-        # 1. Admin screen is strictly for Admin
-        if screen_key == "admin" and not is_admin:
-            screen_key = "instructor" if is_instructor else "dashboard"
-
-        # 2. Instructor screen is for Admin and Instructor
-        elif screen_key == "instructor" and not is_instructor:
-            screen_key = "dashboard"
-
-        # 3. Personal learner screens (Dashboard, Assessments, Progress) are for Students
-        elif screen_key in ("dashboard", "assessments", "progress"):
-            if is_admin:
+        if curr_role == "admin":
+            if screen_key not in ("admin", "settings"):
                 screen_key = "admin"
-            elif curr_role == "instructor":
+        elif curr_role == "instructor":
+            if screen_key not in ("instructor", "copilot", "deck", "datasets", "settings"):
                 screen_key = "instructor"
-
-        # 4. Copilot is for Student and Instructor (Admin focuses on Research & Faculty Portals)
-        elif screen_key == "copilot" and is_admin:
-            screen_key = "admin"
+        else:
+            if screen_key in ("admin", "instructor"):
+                screen_key = "dashboard"
 
         mapping = {
             "dashboard": (1, self.screen_dashboard),

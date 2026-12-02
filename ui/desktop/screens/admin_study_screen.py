@@ -10,7 +10,8 @@ Features:
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QFrame, QTableWidget, QTableWidgetItem, QFileDialog,
-    QMessageBox, QHeaderView, QTabWidget, QDialog, QLineEdit
+    QMessageBox, QHeaderView, QTabWidget, QDialog, QLineEdit,
+    QComboBox, QTextEdit, QScrollArea
 )
 from PySide6.QtCore import Qt
 import secrets
@@ -220,8 +221,11 @@ class AdminStudyScreen(QWidget):
         rct_row.addWidget(self.card_ctrl)
         main_layout.addLayout(rct_row)
 
-        # Tabs for User Management vs LLM Observability Traces
+        # Tabs for Admin Control: Users & Teachers, LLM Audit Traces, RAG Diagnostics
         self.tabs = QTabWidget()
+        self.tabs.setObjectName("adminTabs")
+        self.tabs.tabBar().setExpanding(False)
+        self.tabs.setUsesScrollButtons(True)
 
         # Tab 1: User & Role Management
         user_tab = QWidget()
@@ -257,7 +261,7 @@ class AdminStudyScreen(QWidget):
         self.user_table.verticalHeader().setMinimumSectionSize(36)
         ut_layout.addWidget(self.user_table)
 
-        self.tabs.addTab(user_tab, "👥 User & Role Management")
+        self.tabs.addTab(user_tab, "👥 Users & Teachers")
 
         # Tab 2: LLM Observability Traces
         traces_tab = QWidget()
@@ -286,7 +290,104 @@ class AdminStudyScreen(QWidget):
         self.trace_table.verticalHeader().setMinimumSectionSize(28)
         tc_layout.addWidget(self.trace_table)
 
-        self.tabs.addTab(traces_tab, "📊 LLM Observability Traces")
+        self.tabs.addTab(traces_tab, "📊 LLM Traces")
+
+        # Tab 3: Hybrid RAG Diagnostics & Benchmark (Admin / Research System Audit)
+        tab_rag_scroll = QScrollArea()
+        tab_rag_scroll.setObjectName("adminRagScrollArea")
+        tab_rag_scroll.setWidgetResizable(True)
+        tab_rag_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        tab_rag_scroll.setFrameShape(QFrame.NoFrame)
+        tab_rag_scroll.setStyleSheet("QScrollArea#adminRagScrollArea { background: transparent; border: none; }")
+
+        tab_rag = QWidget()
+        tab_rag.setObjectName("adminRagScrollBody")
+        tab_rag.setStyleSheet("QWidget#adminRagScrollBody { background: transparent; }")
+        rag_layout = QVBoxLayout(tab_rag)
+        rag_layout.setContentsMargins(12, 12, 12, 12)
+        rag_layout.setSpacing(12)
+
+        # Card 1: Index Telemetry & Benchmark Trigger
+        rag_stats_card = QFrame()
+        rag_stats_card.setProperty("class", "skillCardBox")
+        rs_layout = QHBoxLayout(rag_stats_card)
+        rs_layout.setContentsMargins(14, 10, 14, 10)
+        rs_layout.setSpacing(12)
+
+        self.rag_stats_lbl = QLabel("🧠 Hybrid RAG Index: Loading...")
+        self.rag_stats_lbl.setWordWrap(True)
+        self.rag_stats_lbl.setMinimumWidth(120)
+        self.rag_stats_lbl.setStyleSheet("font-weight: 700; font-size: 12px; border: none; background: transparent;")
+        rs_layout.addWidget(self.rag_stats_lbl, stretch=1)
+
+        self.rag_bench_btn = QPushButton("📊 Run Benchmark")
+        self.rag_bench_btn.setProperty("class", "secondaryBtn")
+        self.rag_bench_btn.setFixedHeight(36)
+        self.rag_bench_btn.setFixedWidth(185)
+        self.rag_bench_btn.setToolTip("Evaluate Hybrid RAG Hit@3, MRR, and Skill Alignment Precision across S1-S6")
+        self.rag_bench_btn.setCursor(Qt.PointingHandCursor)
+        self.rag_bench_btn.clicked.connect(self.handle_run_rag_benchmark)
+        rs_layout.addWidget(self.rag_bench_btn)
+        rag_layout.addWidget(rag_stats_card)
+
+        # Card 2: Live Hybrid Retrieval Inspector
+        test_card = QFrame()
+        test_card.setProperty("class", "skillCardBox")
+        test_row = QHBoxLayout(test_card)
+        test_row.setContentsMargins(14, 10, 14, 10)
+        test_row.setSpacing(8)
+
+        test_lbl = QLabel("<b>Test RAG:</b>")
+        test_lbl.setStyleSheet("border: none; background: transparent;")
+        test_row.addWidget(test_lbl)
+
+        self.rag_query_input = QLineEdit()
+        self.rag_query_input.setPlaceholderText("Ask any query (e.g. 'why median over mean' or 'duplicate leakage')...")
+        self.rag_query_input.setFixedHeight(38)
+        test_row.addWidget(self.rag_query_input, stretch=1)
+
+        self.rag_test_skill = QComboBox()
+        self.rag_test_skill.addItems(["S1", "S2", "S3", "S4", "S5", "S6"])
+        self.rag_test_skill.setFixedSize(90, 38)
+        test_row.addWidget(self.rag_test_skill)
+
+        self.rag_search_btn = QPushButton("🔍 Search RAG")
+        self.rag_search_btn.setProperty("class", "primaryBtn")
+        self.rag_search_btn.setFixedHeight(38)
+        self.rag_search_btn.setFixedWidth(155)
+        self.rag_search_btn.setCursor(Qt.PointingHandCursor)
+        self.rag_search_btn.clicked.connect(self.handle_test_rag_retrieval)
+        test_row.addWidget(self.rag_search_btn)
+        rag_layout.addWidget(test_card)
+
+        # Split view: Indexed Documents Table + Retrieved Chunks / Benchmark Output
+        rag_split_row = QHBoxLayout()
+        rag_split_row.setSpacing(12)
+
+        self.rag_docs_table = QTableWidget()
+        self.rag_docs_table.setColumnCount(4)
+        self.rag_docs_table.setHorizontalHeaderLabels(["Document Title", "Type", "Skill", "Chunks"])
+        self.rag_docs_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        self.rag_docs_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        self.rag_docs_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
+        self.rag_docs_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeToContents)
+        self.rag_docs_table.verticalHeader().setDefaultSectionSize(34)
+        self.rag_docs_table.setAlternatingRowColors(True)
+        self.rag_docs_table.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.rag_docs_table.setMinimumHeight(210)
+        rag_split_row.addWidget(self.rag_docs_table, stretch=1)
+
+        self.rag_output_view = QTextEdit()
+        self.rag_output_view.setReadOnly(True)
+        self.rag_output_view.setMinimumHeight(210)
+        self.rag_output_view.setStyleSheet("font-size: 12px; line-height: 1.45; padding: 12px;")
+        self.rag_output_view.setPlaceholderText("Click 'Search RAG' or 'Run Benchmark' to inspect BM25, Dense Cosine, and RRF scores...")
+        rag_split_row.addWidget(self.rag_output_view, stretch=1)
+
+        rag_layout.addLayout(rag_split_row, stretch=1)
+        tab_rag_scroll.setWidget(tab_rag)
+        self.refresh_rag_view()
+        self.tabs.addTab(tab_rag_scroll, "🧠 RAG Diagnostics")
 
         main_layout.addWidget(self.tabs, stretch=1)
 
@@ -310,10 +411,11 @@ class AdminStudyScreen(QWidget):
         return card
 
     def refresh_screen(self):
-        """Update RCT statistics, user list, and audit trace log table."""
+        """Update RCT statistics, user list, audit traces, and RAG diagnostics."""
         self.refresh_study_analytics()
         self.refresh_users_table()
         self.refresh_traces_table()
+        self.refresh_rag_view()
 
     def refresh_study_analytics(self):
         try:
@@ -478,3 +580,65 @@ class AdminStudyScreen(QWidget):
                 )
             else:
                 QMessageBox.warning(self, "Export Failed", "No study records available to export.")
+
+    def refresh_rag_view(self):
+        """Refresh indexed RAG documents, chunk count, and vector dimension telemetry."""
+        try:
+            stats = self.service.get_rag_stats()
+            self.rag_stats_lbl.setText(
+                f"🧠 {stats.get('retriever_mode', 'Hybrid RAG')}  •  "
+                f"Docs: {stats.get('total_documents', 0)}  •  "
+                f"Chunks: {stats.get('total_chunks', 0)}  •  "
+                f"Vector Dim: {stats.get('vector_dimension', 0)}"
+            )
+            docs = stats.get("documents", [])
+            self.rag_docs_table.setRowCount(len(docs))
+            for r_idx, d in enumerate(docs):
+                self.rag_docs_table.setItem(r_idx, 0, QTableWidgetItem(str(d.get("title", ""))))
+                self.rag_docs_table.setItem(r_idx, 1, QTableWidgetItem(str(d.get("source_type", ""))))
+                self.rag_docs_table.setItem(r_idx, 2, QTableWidgetItem(str(d.get("skill_code", "GENERAL"))))
+                self.rag_docs_table.setItem(r_idx, 3, QTableWidgetItem(str(d.get("chunk_count", 0))))
+        except Exception as ex:
+            import logging
+            logging.getLogger(__name__).warning("Error refreshing Admin RAG view: %s", ex)
+
+    def handle_test_rag_retrieval(self):
+        """Run live hybrid retrieval and inspect BM25, Dense SVD, and RRF scores."""
+        query = self.rag_query_input.text().strip()
+        if not query:
+            return
+        skill = self.rag_test_skill.currentText()
+        res = self.service.retrieve_rag_context(query=query, skill_code=skill, top_k=5)
+        md_lines = [
+            f"### 🔍 Hybrid RAG Retrieval Results (`{skill}`)",
+            f"**Expanded Query:** `{res.expanded_query}`",
+            f"**Metrics:** Vector Dim = `{res.metrics.get('vector_dim')}` | "
+            f"Indexed = `{res.metrics.get('total_indexed_chunks')}` | "
+            f"Live Dataset Chunks = `{res.metrics.get('live_dataset_chunks')}` | "
+            f"Skill Match = `{int(res.metrics.get('skill_alignment_ratio', 0) * 100)}%`\n---",
+        ]
+        for idx, ch in enumerate(res.chunks, 1):
+            md_lines.append(
+                f"**#{idx} — {ch.get('title')}** (`{ch.get('source_type')}` • Skill `{ch.get('skill_code')}`)\n"
+                f"- **Scores:** RRF = `{ch.get('rrf_score')}` | BM25 = `{ch.get('bm25_score')}` | Dense Cosine = `{ch.get('dense_score')}`\n"
+                f"- **Excerpt:** {ch.get('content', '')[:320]}\n"
+            )
+        self.rag_output_view.setMarkdown("\n".join(md_lines))
+
+    def handle_run_rag_benchmark(self):
+        """Evaluate RAG Hit@3, MRR, and Skill Precision across S1-S6."""
+        report = self.service.evaluate_rag_benchmark(top_k=3)
+        md_lines = [
+            "### 📊 Hybrid RAG Benchmark Evaluation (S1–S6)",
+            f"- **Queries Tested:** `{report.get('total_queries')}` (English + Roman Urdu)",
+            f"- **Hit Rate @ 3:** **`{report.get('hit_rate_at_k')}%`**",
+            f"- **Mean Reciprocal Rank (MRR):** **`{report.get('mrr')}`**",
+            f"- **Top-1 Skill Alignment Precision:** **`{report.get('top1_skill_precision')}%`**\n---",
+        ]
+        for item in report.get("details", []):
+            badge = "✅" if item.get("hit") else "❌"
+            md_lines.append(
+                f"- {badge} **[{item.get('expected_skill')}]** `{item.get('query')}` → "
+                f"Rank: `{item.get('rank')}` (`{item.get('top_source')}`)"
+            )
+        self.rag_output_view.setMarkdown("\n".join(md_lines))

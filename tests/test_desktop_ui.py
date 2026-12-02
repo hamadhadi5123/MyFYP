@@ -120,36 +120,30 @@ def test_main_window_and_navigation():
     assert not window.sidebar.isHidden()
     # Superadmin lands on Research & Study Screen (index 7)
     assert window.stack.currentIndex() == 7
-    # Verify Admin sidebar visibility matrix (Student personal items are hidden)
+    # Verify strict Admin sidebar visibility matrix (Admin sees ONLY Admin Portal & Settings)
     assert not window.nav_buttons["admin"].isHidden()
-    assert not window.nav_buttons["instructor"].isHidden()
-    assert not window.nav_buttons["datasets"].isHidden()
     assert not window.nav_buttons["settings"].isHidden()
-    assert window.nav_buttons["dashboard"].isHidden()
-    assert window.nav_buttons["assessments"].isHidden()
-    assert window.nav_buttons["progress"].isHidden()
+    for non_admin_key in ("instructor", "datasets", "copilot", "deck", "dashboard", "assessments", "progress"):
+        assert window.nav_buttons[non_admin_key].isHidden()
 
-    # Admin navigates to Faculty & Cohort Portal (index 8)
-    window.navigate_to("instructor")
-    assert window.stack.currentIndex() == 8
+    # Admin accesses Settings and CAN see system AI Provider & Keyring Vault
+    window.navigate_to("settings")
+    assert window.stack.currentIndex() == 9
+    assert not window.screen_settings.llm_card.isHidden()
 
-    # Admin navigates to Datasets Manager (index 4)
-    window.navigate_to("datasets")
-    assert window.stack.currentIndex() == 4
-
-    # Admin navigates back to Research & Study screen (index 7)
+    # Admin navigates back to Admin Portal (index 7)
     window.navigate_to("admin")
     assert window.stack.currentIndex() == 7
     window.screen_admin.refresh_screen()
     assert "Participants" in window.screen_admin.card_treat.count_label.text()
+    assert window.screen_admin.tabs.count() == 3
 
-    # Admin blocked from student personal practice screens
-    window.navigate_to("dashboard")
-    assert window.stack.currentIndex() == 7
-    window.navigate_to("assessments")
-    assert window.stack.currentIndex() == 7
+    # Admin blocked from Student & Teacher screens (strict portal separation)
+    for blocked_key in ("dashboard", "assessments", "copilot", "deck", "datasets", "instructor", "progress"):
+        window.navigate_to(blocked_key)
+        assert window.stack.currentIndex() == 7
 
-    # Test student RBAC: student sees personal workspace and cannot access admin/instructor
+    # Test student RBAC: student sees personal workspace and cannot access admin/instructor or system API keys
     uid_student = repo.create_user(
         full_name="Normal Student",
         email="student@datamind.edu",
@@ -171,14 +165,12 @@ def test_main_window_and_navigation():
         "study_arm": "treatment"
     })
     assert window.stack.currentIndex() == 1  # Student lands on personal dashboard
-    assert not window.nav_buttons["dashboard"].isHidden()
-    assert not window.nav_buttons["copilot"].isHidden()
-    assert not window.nav_buttons["progress"].isHidden()
-    assert not window.nav_buttons["assessments"].isHidden()
+    for st_key in ("dashboard", "copilot", "deck", "datasets", "assessments", "progress", "settings"):
+        assert not window.nav_buttons[st_key].isHidden()
     assert window.nav_buttons["admin"].isHidden()
     assert window.nav_buttons["instructor"].isHidden()
 
-    # Student navigates to copilot, deck, assessments, progress
+    # Student navigates to copilot, deck, assessments, progress, settings (without system API key card)
     window.navigate_to("copilot")
     assert window.stack.currentIndex() == 2
     window.navigate_to("deck")
@@ -187,6 +179,9 @@ def test_main_window_and_navigation():
     assert window.stack.currentIndex() == 5
     window.navigate_to("progress")
     assert window.stack.currentIndex() == 6
+    window.navigate_to("settings")
+    assert window.stack.currentIndex() == 9
+    assert window.screen_settings.llm_card.isHidden()
 
     # Student blocked from admin and instructor portals
     window.navigate_to("admin")
@@ -194,7 +189,7 @@ def test_main_window_and_navigation():
     window.navigate_to("instructor")
     assert window.stack.currentIndex() == 1
 
-    # Test instructor RBAC: instructor lands on instructor portal and cannot access admin or student dashboard
+    # Test instructor RBAC: instructor lands on faculty portal and cannot access admin, student dashboard, or API keys
     uid_inst = repo.create_user(
         full_name="Faculty Instructor",
         email="instructor@datamind.edu",
@@ -210,18 +205,25 @@ def test_main_window_and_navigation():
         "study_arm": "treatment"
     })
     assert window.stack.currentIndex() == 8  # Landed on instructor portal
-    assert not window.nav_buttons["instructor"].isHidden()
-    assert not window.nav_buttons["datasets"].isHidden()
-    assert not window.nav_buttons["copilot"].isHidden()
-    assert window.nav_buttons["admin"].isHidden()
-    assert window.nav_buttons["dashboard"].isHidden()
-    assert window.nav_buttons["assessments"].isHidden()
-    assert window.nav_buttons["progress"].isHidden()
+    assert window.screen_instructor.tabs.count() == 4
+    for inst_key in ("instructor", "copilot", "deck", "datasets", "settings"):
+        assert not window.nav_buttons[inst_key].isHidden()
+    for hidden_inst_key in ("admin", "dashboard", "assessments", "progress"):
+        assert window.nav_buttons[hidden_inst_key].isHidden()
 
-    # Instructor blocked from admin and student personal dashboard
+    # Instructor can inspect Explanation Deck and Settings (without Admin API key vault)
+    window.navigate_to("deck")
+    assert window.stack.currentIndex() == 3
+    window.navigate_to("settings")
+    assert window.stack.currentIndex() == 9
+    assert window.screen_settings.llm_card.isHidden()
+
+    # Instructor blocked from admin and student personal screens
     window.navigate_to("admin")
     assert window.stack.currentIndex() == 8
     window.navigate_to("dashboard")
+    assert window.stack.currentIndex() == 8
+    window.navigate_to("assessments")
     assert window.stack.currentIndex() == 8
 
     # Test logout

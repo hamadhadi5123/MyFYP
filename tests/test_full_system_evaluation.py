@@ -226,7 +226,7 @@ def test_ui_screens_and_navigation_full_flow():
     assert window.stack.currentIndex() == 2
     assert window.screen_copilot.active_skill_code == "S3"
 
-    # Test Superadmin login lands on admin screen and accesses instructor portal
+    # Test Superadmin login lands on Admin Portal and stays isolated from Teacher/Student views
     window.on_login_successful({
         "id": 1,
         "full_name": "Muhammad Hamad Asghar",
@@ -234,9 +234,14 @@ def test_ui_screens_and_navigation_full_flow():
         "role": "admin",
         "study_arm": "treatment"
     })
-    assert window.stack.currentIndex() == 7  # Landed on Admin Study screen
+    assert window.stack.currentIndex() == 7  # Landed on Admin Portal screen
+    assert window.screen_admin.tabs.count() == 3
     window.navigate_to("instructor")
-    assert window.stack.currentIndex() == 8  # Admin accesses instructor cohort portal
+    assert window.stack.currentIndex() == 7  # Admin stays in Admin Portal
+    window.navigate_to("settings")
+    assert window.stack.currentIndex() == 9  # Admin accesses System Settings & API Vault
+    window.navigate_to("admin")
+    assert window.stack.currentIndex() == 7
 
     # 5. Test theme switcher hot-reload
     window.on_theme_changed("light")
