@@ -414,12 +414,26 @@ class CopilotScreen(QWidget):
             flags=re.IGNORECASE,
         )
 
+        citations = res.get("rag_citations") or []
+        cite_html = ""
+        if citations:
+            cite_str = " • ".join(html.escape(c) for c in citations[:3])
+            cite_color = "#94A3B8" if dark else "#475569"
+            cite_border = "#1E293B" if dark else "#E2E8F0"
+            cite_html = (
+                f"<div style='margin-top: 10px; padding-top: 8px; border-top: 1px solid {cite_border}; "
+                f"font-size: 11px; color: {cite_color};'>"
+                f"📚 <b>RAG Grounded ({len(citations)} sources):</b> {cite_str}"
+                f"</div>"
+            )
+
         if dark:
             ai_card_html = (
                 f"<div style='background-color: #111827; border: 1px solid #374151; border-left: 4px solid #6366F1; "
                 f"border-radius: 8px; padding: 12px 16px; margin-bottom: 12px;'>"
                 f"<b style='color: #818CF8; font-size: 12px;'>🤖 DataMind Co-Pilot ({badge_tag}):</b><br><br>"
                 f"<span style='color: #F8FAFC; font-size: 13px;'>{safe_resp}</span>"
+                f"{cite_html}"
                 f"</div>"
             )
         else:
@@ -428,6 +442,7 @@ class CopilotScreen(QWidget):
                 f"border-radius: 8px; padding: 12px 16px; margin-bottom: 12px;'>"
                 f"<b style='color: #4F46E5; font-size: 12px;'>🤖 DataMind Co-Pilot ({badge_tag}):</b><br><br>"
                 f"<span style='color: #0F172A; font-size: 13px;'>{safe_resp}</span>"
+                f"{cite_html}"
                 f"</div>"
             )
         self.chat_display.append(ai_card_html)

@@ -66,6 +66,7 @@ class AppService:
         self.active_dataset_meta: Optional[Dict[str, Any]] = None
         self.active_probe: Optional[Dict[str, Any]] = None
         self._mem_conn: Optional[sqlite3.Connection] = None
+        self._rag_engine: Optional[Any] = None
         
         # Default AI provider (Groq or Gemini based on stored key)
         if KeyringVault.get_api_key("groq"):
@@ -108,6 +109,74 @@ class AppService:
     def set_active_provider(self, provider: str) -> None:
         """Set the active AI provider."""
         self.active_provider = provider.lower().strip()
+
+    @property
+    def rag_engine(self):
+        """Lazily initialize and return the Hybrid RAG Engine."""
+        if self._rag_engine is None:
+            from ai.rag_engine import HybridRAGEngine
+            self._rag_engine = HybridRAGEngine(
+                conn=self._mem_conn,
+                db_path=self.db_path,
+            )
+        return self._rag_engine
+
+    # -------------------------------------------------------------------------
+    # Complete Hybrid RAG Facade (Ingestion, Retrieval, Diagnostics, Eval)
+    # -------------------------------------------------------------------------
+    def retrieve_rag_context(
+        self,
+        query: str,
+        skill_code: str = "S1",
+        top_k: int = 5,
+        include_live_dataset: bool = True,
+    ):
+        """Execute hybrid BM25 + Dense SVD + RRF retrieval across stored & live dataset chunks."""
+        clean_skill = (skill_code or "S1").split(":")[0].strip().upper()
+        df, _ = self.get_active_dataset()
+        task = self.active_probe if (self.active_probe and self.active_probe.get("skill_code") == clean_skill) else ProbeGenerator.generate_probe(clean_skill)
+        return self.rag_engine.retrieve(
+            query=query,
+            skill_code=clean_skill,
+            df=df,
+            task_context=task,
+            top_k=top_k,
+            include_live_dataset=include_live_dataset,
+        )
+
+    def ingest_rag_file(
+        self,
+        file_path: str,
+        skill_code: str = "GENERAL",
+        title: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Ingest external .md/.txt/.csv/.json file into persistent Hybrid RAG index."""
+        return self.rag_engine.ingest_file(file_path=file_path, skill_code=skill_code, title=title)
+
+    def ingest_rag_text(
+        self,
+        title: str,
+        text: str,
+        skill_code: str = "GENERAL",
+    ) -> Dict[str, Any]:
+        """Ingest custom course notes or rubric text into persistent Hybrid RAG index."""
+        return self.rag_engine.ingest_text(title=title, text=text, skill_code=skill_code, source_type="teacher_doc")
+
+    def delete_rag_document(self, doc_id: str) -> bool:
+        """Remove a custom document from persistent RAG index."""
+        ok = self.rag_engine.store.delete_document(doc_id)
+        if ok:
+            self.rag_engine._index_dirty = True
+            self.rag_engine._rebuild_index_if_needed()
+        return ok
+
+    def get_rag_stats(self) -> Dict[str, Any]:
+        """Return RAG corpus statistics and document list."""
+        return self.rag_engine.get_stats()
+
+    def evaluate_rag_benchmark(self, top_k: int = 3) -> Dict[str, Any]:
+        """Evaluate Hit@K, MRR, and Skill Precision across canonical S1-S6 queries."""
+        return self.rag_engine.evaluate_benchmark(top_k=top_k)
 
     def get_connection(self) -> sqlite3.Connection:
         """Create a fresh database connection, or return persistent in-memory connection."""
@@ -698,11 +767,22 @@ class AppService:
                 "latency_ms": latency,
             }
 
+        # Layer 2 & Hybrid RAG Retrieval: Ground in Live DataFrame + Verified Curriculum/Docs/Rubrics
+        rag_res = self.rag_engine.retrieve(
+            query=clean_prompt,
+            skill_code=clean_skill,
+            df=df,
+            task_context=task,
+            top_k=4,
+            include_live_dataset=(df is not None),
+        )
+        rag_sig = f"{df_sig}_r{rag_res.metrics.get('total_indexed_chunks', 0)}"
+
         # Layer 6: Explanation Cache Check
         cached_resp = ExplanationCache.get(
             clean_skill,
             modality,
-            df_sig,
+            rag_sig,
             query=clean_prompt,
             autonomy_level=level,
             user_role=user_role,
@@ -716,6 +796,8 @@ class AppService:
                 "validator_passed": True,
                 "cache_hit": True,
                 "latency_ms": latency,
+                "rag_citations": rag_res.citations,
+                "rag_metrics": rag_res.metrics,
             }
 
         # Prepare task metadata (never expose reference_solution to student prompts)
@@ -727,7 +809,7 @@ class AppService:
         if is_educator and task.get("reference_solution"):
             task_ctx_for_prompt["reference_solution"] = task["reference_solution"]
 
-        # Layer 1: Prompt Builder
+        # Layer 1: Prompt Builder (Injecting Verified RAG Context)
         system_prompt = PromptBuilder.build_system_prompt(
             autonomy_level=level,
             skill_code=clean_skill,
@@ -736,6 +818,7 @@ class AppService:
             skill_name=skill_info.get("name", ""),
             task_context=task_ctx_for_prompt,
             user_role=user_role,
+            rag_context=rag_res.context_text,
         )
 
         user_content = clean_prompt
@@ -780,6 +863,7 @@ class AppService:
                 task_context=task,
                 df=df,
                 user_role=user_role,
+                rag_chunks=rag_res.chunks,
             )
 
         # Layer 7: Response Validation (Anti-Leak for Students; Statistical Rigor for All)
@@ -803,7 +887,7 @@ class AppService:
                 clean_skill,
                 modality,
                 sanitized_text,
-                df_sig,
+                rag_sig,
                 query=clean_prompt,
                 autonomy_level=level,
                 user_role=user_role,
@@ -832,6 +916,8 @@ class AppService:
             "validator_passed": not leak_detected,
             "cache_hit": False,
             "latency_ms": latency,
+            "rag_citations": rag_res.citations,
+            "rag_metrics": rag_res.metrics,
         }
 
     def _generate_pedagogical_fallback(
@@ -843,6 +929,7 @@ class AppService:
         task_context: Optional[Dict[str, Any]] = None,
         df: Optional[pd.DataFrame] = None,
         user_role: str = "student",
+        rag_chunks: Optional[List[Dict[str, Any]]] = None,
     ) -> str:
         """Deterministic, strictly skill-grounded offline pedagogical fallback (Zero Hallucination)."""
         clean_code = (skill_code or "S1").split(":")[0].strip().upper()
@@ -963,6 +1050,16 @@ class AppService:
         if is_educator:
             level = 0
 
+        rag_note = ""
+        if rag_chunks and level == 0:
+            non_live = [c for c in rag_chunks if c.get("source_type") != "dataset_live"]
+            chosen = non_live[0] if non_live else rag_chunks[0]
+            excerpt = chosen.get("content", "").strip()
+            if len(excerpt) > 360:
+                excerpt = excerpt[:357] + "..."
+            if excerpt:
+                rag_note = f"\n\n**📚 Grounded RAG Reference ({chosen.get('title', clean_code)}):**\n{excerpt}"
+
         if lang == "roman_urdu":
             if level == 0:
                 header = f"### [{clean_code}: {skill_name} — Verified Reference ({modality.title()})]"
@@ -970,7 +1067,7 @@ class AppService:
                     f"{header}\n"
                     f"`{clean_code}` ke liye column `{col}` par verified Pandas approach:\n\n"
                     f"```python\n{spec['solution']}\n```\n"
-                    f"{spec['note_ru']}"
+                    f"{spec['note_ru']}{rag_note}"
                 )
             elif level == 1:
                 return (
@@ -1019,7 +1116,7 @@ class AppService:
                 f"### [{role_tag} — {clean_code}: {skill_name}]\n"
                 f"For **{clean_code}** on column `{col}`, here is the verified Pandas implementation:\n\n"
                 f"```python\n{spec['solution']}\n```\n"
-                f"{spec['note_en']}"
+                f"{spec['note_en']}{rag_note}"
             )
         elif level == 1:
             return (

@@ -116,6 +116,7 @@ class PromptBuilder:
         skill_name: str = "",
         task_context: Optional[Dict[str, Any]] = None,
         user_role: str = "student",
+        rag_context: str = "",
     ) -> str:
         clean_code = (skill_code or "S1").split(":")[0].strip().upper()
         meta = CANONICAL_SKILL_META.get(clean_code, {})
@@ -167,6 +168,9 @@ class PromptBuilder:
 
         if dataset_summary:
             base += f"{dataset_summary}\n\n"
+
+        if rag_context:
+            base += f"{rag_context}\n\n"
 
         base += (
             "STRICT ANTI-HALLUCINATION & GROUNDING DIRECTIVES (MANDATORY):\n"

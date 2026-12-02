@@ -300,3 +300,4 @@ def test_copilot_skill_alignment_and_anti_hallucination():
     by_code = {s["code"]: s["name"] for s in cohort["skills_breakdown"]}
     for code, info in SKILL_MAP.items():
         assert by_code[code] == info["name"]
+    service.logout()

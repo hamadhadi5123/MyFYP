@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QFrame, QGridLayout, QTableWidget, QTableWidgetItem,
     QTabWidget, QHeaderView, QScrollArea, QProgressBar, QComboBox,
-    QTextEdit
+    QTextEdit, QLineEdit, QFileDialog, QMessageBox
 )
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
@@ -213,6 +213,103 @@ class InstructorScreen(QWidget):
         self.refresh_curriculum_view()
         self.tabs.addTab(tab_curr, "📚 Curriculum & Explanations (S1–S6)")
 
+        # Tab 5: Hybrid RAG Knowledge Base & Retrieval Diagnostics
+        tab_rag = QWidget()
+        rag_layout = QVBoxLayout(tab_rag)
+        rag_layout.setContentsMargins(16, 16, 16, 16)
+        rag_layout.setSpacing(12)
+
+        rag_stats_card = QFrame()
+        rag_stats_card.setProperty("class", "subCard")
+        rs_layout = QHBoxLayout(rag_stats_card)
+        rs_layout.setContentsMargins(14, 10, 14, 10)
+        self.rag_stats_lbl = QLabel("🧠 Hybrid RAG Index: Loading...")
+        self.rag_stats_lbl.setStyleSheet("font-weight: 700; font-size: 13px;")
+        rs_layout.addWidget(self.rag_stats_lbl, stretch=1)
+
+        self.rag_bench_btn = QPushButton("📊 Run S1–S6 Benchmark (MRR & Hit@3)")
+        self.rag_bench_btn.setProperty("class", "secondaryBtn")
+        self.rag_bench_btn.clicked.connect(self.handle_run_rag_benchmark)
+        rs_layout.addWidget(self.rag_bench_btn)
+        rag_layout.addWidget(rag_stats_card)
+
+        # Ingest Row: Upload Document or Quick Course Note
+        ingest_card = QFrame()
+        ingest_card.setProperty("class", "subCard")
+        ing_layout = QVBoxLayout(ingest_card)
+        ing_layout.setSpacing(8)
+        ing_top = QHBoxLayout()
+        ing_top.addWidget(QLabel("<b>Add Course Material / Lecture Note to RAG Index:</b>"))
+        ing_top.addStretch()
+
+        ing_top.addWidget(QLabel("Skill Tag:"))
+        self.rag_skill_combo = QComboBox()
+        self.rag_skill_combo.addItems(["GENERAL", "S1", "S2", "S3", "S4", "S5", "S6"])
+        self.rag_skill_combo.setFixedWidth(120)
+        ing_top.addWidget(self.rag_skill_combo)
+
+        self.rag_upload_btn = QPushButton("📄 Upload File (.md / .txt / .csv)")
+        self.rag_upload_btn.setProperty("class", "secondaryBtn")
+        self.rag_upload_btn.clicked.connect(self.handle_upload_rag_file)
+        ing_top.addWidget(self.rag_upload_btn)
+        ing_layout.addLayout(ing_top)
+
+        note_row = QHBoxLayout()
+        self.rag_note_title = QLineEdit()
+        self.rag_note_title.setPlaceholderText("Note title (e.g. Week 3 Outlier Policy)")
+        self.rag_note_title.setFixedWidth(220)
+        note_row.addWidget(self.rag_note_title)
+
+        self.rag_note_body = QLineEdit()
+        self.rag_note_body.setPlaceholderText("Paste custom curriculum rule or rubric note to index...")
+        note_row.addWidget(self.rag_note_body, stretch=1)
+
+        self.rag_add_note_btn = QPushButton("📥 Index Note")
+        self.rag_add_note_btn.setProperty("class", "primaryBtn")
+        self.rag_add_note_btn.clicked.connect(self.handle_ingest_rag_note)
+        note_row.addWidget(self.rag_add_note_btn)
+        ing_layout.addLayout(note_row)
+        rag_layout.addWidget(ingest_card)
+
+        # Live Hybrid Query Tester
+        test_row = QHBoxLayout()
+        test_row.addWidget(QLabel("<b>Test Hybrid Retrieval:</b>"))
+        self.rag_query_input = QLineEdit()
+        self.rag_query_input.setPlaceholderText("Ask any query (English or Roman Urdu, e.g. 'why median over mean' or 'duplicate leakage')...")
+        test_row.addWidget(self.rag_query_input, stretch=1)
+
+        self.rag_test_skill = QComboBox()
+        self.rag_test_skill.addItems(["S1", "S2", "S3", "S4", "S5", "S6"])
+        self.rag_test_skill.setFixedWidth(90)
+        test_row.addWidget(self.rag_test_skill)
+
+        self.rag_search_btn = QPushButton("🔍 Inspect Top-K Chunks")
+        self.rag_search_btn.setProperty("class", "primaryBtn")
+        self.rag_search_btn.clicked.connect(self.handle_test_rag_retrieval)
+        test_row.addWidget(self.rag_search_btn)
+        rag_layout.addLayout(test_row)
+
+        # Split view: Indexed Documents Table + Retrieved Chunks / Benchmark Output
+        rag_split_row = QHBoxLayout()
+
+        self.rag_docs_table = QTableWidget()
+        self.rag_docs_table.setColumnCount(4)
+        self.rag_docs_table.setHorizontalHeaderLabels(["Document Title", "Type", "Skill", "Chunks"])
+        self.rag_docs_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        self.rag_docs_table.setAlternatingRowColors(True)
+        self.rag_docs_table.setEditTriggers(QTableWidget.NoEditTriggers)
+        rag_split_row.addWidget(self.rag_docs_table, stretch=1)
+
+        self.rag_output_view = QTextEdit()
+        self.rag_output_view.setReadOnly(True)
+        self.rag_output_view.setStyleSheet("font-size: 12px; line-height: 1.45; padding: 10px;")
+        self.rag_output_view.setPlaceholderText("Click 'Inspect Top-K Chunks' or 'Run S1–S6 Benchmark' to inspect BM25, Dense Cosine, and RRF scores...")
+        rag_split_row.addWidget(self.rag_output_view, stretch=1)
+
+        rag_layout.addLayout(rag_split_row, stretch=1)
+        self.refresh_rag_view()
+        self.tabs.addTab(tab_rag, "🧠 RAG Knowledge & Diagnostics")
+
         main_layout.addWidget(self.tabs, stretch=1)
 
     def _create_kpi_card(self, title: str, value: str, subtext: str, accent_color: str) -> QFrame:
@@ -275,6 +372,9 @@ class InstructorScreen(QWidget):
 
             # Update Curriculum & Explanations View
             self.refresh_curriculum_view()
+
+            # Update RAG Knowledge & Diagnostics View
+            self.refresh_rag_view()
 
         except Exception as ex:
             import logging
@@ -387,3 +487,103 @@ class InstructorScreen(QWidget):
         except Exception as ex:
             import logging
             logging.getLogger(__name__).warning("Error refreshing curriculum view: %s", ex)
+
+    def refresh_rag_view(self):
+        """Refresh indexed RAG documents, chunk count, and vector dimension telemetry."""
+        try:
+            stats = self.service.get_rag_stats()
+            self.rag_stats_lbl.setText(
+                f"🧠 {stats.get('retriever_mode', 'Hybrid RAG')}  •  "
+                f"Docs: {stats.get('total_documents', 0)}  •  "
+                f"Chunks: {stats.get('total_chunks', 0)}  •  "
+                f"Vector Dim: {stats.get('vector_dimension', 0)}"
+            )
+            docs = stats.get("documents", [])
+            self.rag_docs_table.setRowCount(len(docs))
+            for r_idx, d in enumerate(docs):
+                self.rag_docs_table.setItem(r_idx, 0, QTableWidgetItem(str(d.get("title", ""))))
+                self.rag_docs_table.setItem(r_idx, 1, QTableWidgetItem(str(d.get("source_type", ""))))
+                self.rag_docs_table.setItem(r_idx, 2, QTableWidgetItem(str(d.get("skill_code", "GENERAL"))))
+                self.rag_docs_table.setItem(r_idx, 3, QTableWidgetItem(str(d.get("chunk_count", 0))))
+        except Exception as ex:
+            import logging
+            logging.getLogger(__name__).warning("Error refreshing RAG view: %s", ex)
+
+    def handle_upload_rag_file(self):
+        """Select a local .md/.txt/.csv/.json file and index it into Hybrid RAG."""
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            "Select Course Document for RAG Indexing",
+            "",
+            "Knowledge Files (*.md *.txt *.csv *.json);;All Files (*)"
+        )
+        if not path:
+            return
+        skill_code = self.rag_skill_combo.currentText()
+        res = self.service.ingest_rag_file(path, skill_code=skill_code)
+        if res.get("success"):
+            self.refresh_rag_view()
+            QMessageBox.information(
+                self,
+                "RAG Document Indexed",
+                f"Indexed '{res.get('title')}' into {res.get('chunk_count')} chunks for {skill_code}."
+            )
+        else:
+            QMessageBox.warning(self, "Ingestion Error", str(res.get("error", "Failed to index file.")))
+
+    def handle_ingest_rag_note(self):
+        """Index quick instructor note into persistent RAG store."""
+        title = self.rag_note_title.text().strip() or "Instructor Note"
+        body = self.rag_note_body.text().strip()
+        if not body:
+            return
+        skill_code = self.rag_skill_combo.currentText()
+        res = self.service.ingest_rag_text(title=title, text=body, skill_code=skill_code)
+        if res.get("success"):
+            self.rag_note_title.clear()
+            self.rag_note_body.clear()
+            self.refresh_rag_view()
+            self.rag_output_view.setMarkdown(
+                f"### ✅ Indexed Note: {title} ({skill_code})\nCreated `{res.get('chunk_count')}` searchable RAG chunk(s)."
+            )
+
+    def handle_test_rag_retrieval(self):
+        """Run live hybrid retrieval and inspect BM25, Dense SVD, and RRF scores."""
+        query = self.rag_query_input.text().strip()
+        if not query:
+            return
+        skill = self.rag_test_skill.currentText()
+        res = self.service.retrieve_rag_context(query=query, skill_code=skill, top_k=5)
+        md_lines = [
+            f"### 🔍 Hybrid RAG Retrieval Results (`{skill}`)",
+            f"**Expanded Query:** `{res.expanded_query}`",
+            f"**Metrics:** Vector Dim = `{res.metrics.get('vector_dim')}` | "
+            f"Indexed = `{res.metrics.get('total_indexed_chunks')}` | "
+            f"Live Dataset Chunks = `{res.metrics.get('live_dataset_chunks')}` | "
+            f"Skill Match = `{int(res.metrics.get('skill_alignment_ratio', 0) * 100)}%`\n---",
+        ]
+        for idx, ch in enumerate(res.chunks, 1):
+            md_lines.append(
+                f"**#{idx} — {ch.get('title')}** (`{ch.get('source_type')}` • Skill `{ch.get('skill_code')}`)\n"
+                f"- **Scores:** RRF = `{ch.get('rrf_score')}` | BM25 = `{ch.get('bm25_score')}` | Dense Cosine = `{ch.get('dense_score')}`\n"
+                f"- **Excerpt:** {ch.get('content', '')[:320]}\n"
+            )
+        self.rag_output_view.setMarkdown("\n".join(md_lines))
+
+    def handle_run_rag_benchmark(self):
+        """Evaluate RAG Hit@3, MRR, and Skill Precision across S1-S6."""
+        report = self.service.evaluate_rag_benchmark(top_k=3)
+        md_lines = [
+            "### 📊 Hybrid RAG Benchmark Evaluation (S1–S6)",
+            f"- **Queries Tested:** `{report.get('total_queries')}` (English + Roman Urdu)",
+            f"- **Hit Rate @ 3:** **`{report.get('hit_rate_at_k')}%`**",
+            f"- **Mean Reciprocal Rank (MRR):** **`{report.get('mrr')}`**",
+            f"- **Top-1 Skill Alignment Precision:** **`{report.get('top1_skill_precision')}%`**\n---",
+        ]
+        for item in report.get("details", []):
+            badge = "✅" if item.get("hit") else "❌"
+            md_lines.append(
+                f"- {badge} **[{item.get('expected_skill')}]** `{item.get('query')}` → "
+                f"Rank: `{item.get('rank')}` (`{item.get('top_source')}`)"
+            )
+        self.rag_output_view.setMarkdown("\n".join(md_lines))
