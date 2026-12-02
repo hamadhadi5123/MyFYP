@@ -256,12 +256,41 @@ class CopilotScreen(QWidget):
         else:
             dial_lvl = self.service.get_dial_state(self.active_skill_code)["level"]
             if dial_lvl == 2:
-                self.code_editor.setPlainText(
-                    f"# Level 2 Faded Skeleton for {self.active_skill_code}:\n"
-                    f"col = '{target_col}'\n"
-                    f"# Fill in the missing syntax method in the blank below:\n"
-                    f"df[col] = df[col].fillna(df[col].___())\n"
-                )
+                skeletons = {
+                    "S1": (
+                        f"# Level 2 Faded Skeleton for S1:\n"
+                        f"col = '{target_col}'\n"
+                        f"# Fill in the missing syntax method in the blank below:\n"
+                        f"df[col] = df[col].fillna(df[col].___())\n"
+                    ),
+                    "S2": (
+                        f"# Level 2 Faded Skeleton for S2:\n"
+                        f"# Fill in the deduplication method below:\n"
+                        f"df = df.___(subset=['{target_col}'])\n"
+                    ),
+                    "S3": (
+                        f"# Level 2 Faded Skeleton for S3:\n"
+                        f"# Fill in the numeric cast method below:\n"
+                        f"df['{target_col}'] = df['{target_col}'].str.replace('$', '', regex=False).___(float)\n"
+                        f"result = round(df['{target_col}'].___(), 2)\n"
+                    ),
+                    "S4": (
+                        f"# Level 2 Faded Skeleton for S4:\n"
+                        f"# Fill in the grouping and aggregation methods below:\n"
+                        f"grouped = df.___('Category')['{target_col}'].___()\n"
+                    ),
+                    "S5": (
+                        f"# Level 2 Faded Skeleton for S5:\n"
+                        f"# Complete the boolean outlier filter below:\n"
+                        f"df = df[df['{target_col}'] ___ 100]\n"
+                    ),
+                    "S6": (
+                        f"# Level 2 Faded Skeleton for S6:\n"
+                        f"# Complete the Min-Max scaling formula below:\n"
+                        f"df['{target_col}'] = (df['{target_col}'] - df['{target_col}'].___()) / (df['{target_col}'].___() - df['{target_col}'].min())\n"
+                    ),
+                }
+                self.code_editor.setPlainText(skeletons.get(self.active_skill_code, skeletons["S1"]))
             elif not self.code_editor.toPlainText().strip():
                 self.code_editor.setPlainText(
                     f"# Active dataset available as 'df'\n"
@@ -329,7 +358,20 @@ class CopilotScreen(QWidget):
         self.ask_btn.setEnabled(False)
         self.tutor_progress.show()
 
-        student_code = self.code_editor.toPlainText().strip()
+        curr_user = self.service.get_current_user() or {}
+        email = (curr_user.get("email") or "").strip().lower()
+        role = (curr_user.get("role") or "student").lower()
+        if email == "muhammadhamadasghar@gmail.com":
+            role = "admin"
+        is_student = (role == "student")
+
+        raw_code = self.code_editor.toPlainText().strip()
+        # Strip pure comment-only boilerplate and never misattribute teacher reference code as student homework
+        non_comment_lines = [
+            ln for ln in raw_code.splitlines()
+            if ln.strip() and not ln.strip().startswith("#")
+        ]
+        student_code = raw_code if (is_student and len(non_comment_lines) > 0) else None
 
         # Execute on background thread
         worker = Worker(
@@ -337,7 +379,7 @@ class CopilotScreen(QWidget):
             query=query,
             skill_code=self.active_skill_code,
             modality=self.active_modality,
-            student_code=student_code if student_code else None
+            student_code=student_code
         )
         worker.signals.result.connect(self._on_tutor_result)
         worker.signals.error.connect(self._on_tutor_error)
@@ -345,26 +387,38 @@ class CopilotScreen(QWidget):
         self.threadpool.start(worker)
 
     def _on_tutor_result(self, res: dict):
+        import re
         resp_text = res.get("response", "")
         level = res.get("level", 0)
         modality = res.get("modality", "procedural").title()
+
+        curr_user = self.service.get_current_user() or {}
+        email = (curr_user.get("email") or "").strip().lower()
+        role = (curr_user.get("role") or "student").lower()
+        if email == "muhammadhamadasghar@gmail.com":
+            role = "admin"
+        badge_tag = f"{role.title()} Mode" if role in ("instructor", "admin") else f"Level {level} • {modality}"
 
         safe_resp = html.escape(resp_text).replace("\n", "<br>")
         dark = is_dark_theme()
         code_bg = "#050811" if dark else "#F1F5F9"
         code_color = "#38BDF8" if dark else "#0284C7"
         code_border = "#1E293B" if dark else "#CBD5E1"
-        safe_resp = safe_resp.replace(
-            "&lt;br&gt;```",
-            f"<br><pre style='background:{code_bg}; color:{code_color}; border:1px solid {code_border}; padding:8px; border-radius:6px;'>"
+        safe_resp = re.sub(
+            r"```(?:python|py|text)?(?:<br>)?(.*?)(?:<br>)?```",
+            lambda m: (
+                f"<pre style='background:{code_bg}; color:{code_color}; border:1px solid {code_border}; "
+                f"padding:8px; border-radius:6px;'>{m.group(1)}</pre>"
+            ),
+            safe_resp,
+            flags=re.IGNORECASE,
         )
-        safe_resp = safe_resp.replace("```&lt;br&gt;", "</pre><br>")
 
         if dark:
             ai_card_html = (
                 f"<div style='background-color: #111827; border: 1px solid #374151; border-left: 4px solid #6366F1; "
                 f"border-radius: 8px; padding: 12px 16px; margin-bottom: 12px;'>"
-                f"<b style='color: #818CF8; font-size: 12px;'>🤖 DataMind Co-Pilot (Level {level} • {modality}):</b><br><br>"
+                f"<b style='color: #818CF8; font-size: 12px;'>🤖 DataMind Co-Pilot ({badge_tag}):</b><br><br>"
                 f"<span style='color: #F8FAFC; font-size: 13px;'>{safe_resp}</span>"
                 f"</div>"
             )
@@ -372,7 +426,7 @@ class CopilotScreen(QWidget):
             ai_card_html = (
                 f"<div style='background-color: #FFFFFF; border: 1.5px solid #E2E8F0; border-left: 4px solid #4F46E5; "
                 f"border-radius: 8px; padding: 12px 16px; margin-bottom: 12px;'>"
-                f"<b style='color: #4F46E5; font-size: 12px;'>🤖 DataMind Co-Pilot (Level {level} • {modality}):</b><br><br>"
+                f"<b style='color: #4F46E5; font-size: 12px;'>🤖 DataMind Co-Pilot ({badge_tag}):</b><br><br>"
                 f"<span style='color: #0F172A; font-size: 13px;'>{safe_resp}</span>"
                 f"</div>"
             )

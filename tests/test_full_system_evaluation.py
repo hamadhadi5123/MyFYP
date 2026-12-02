@@ -246,3 +246,57 @@ def test_ui_screens_and_navigation_full_flow():
     window.handle_logout()
     assert window.stack.currentIndex() == 0
     assert window.sidebar.isHidden()
+
+
+def test_copilot_skill_alignment_and_anti_hallucination():
+    """Verify Copilot greetings, fallback, prompts, and analytics stay strictly aligned to S1-S6 with zero hallucinations."""
+    from services.app_service import SKILL_MAP
+    from ai.prompts import PromptBuilder
+
+    service = AppService(":memory:")
+    service.login_quick_demo(role="instructor")
+
+    # 1. Pure greetings across S1-S6 must anchor to the selected top skill & real columns
+    for code, info in SKILL_MAP.items():
+        res = service.ask_tutor(query="hi", skill_code=code)
+        resp = res["response"]
+        assert code in resp
+        assert info["name"] in resp
+        assert "TargetCol" not in resp
+        assert "Instructor Mode" in resp
+
+    # 2. Roman Urdu greeting stays in Roman Urdu and references selected skill
+    ru_res = service.ask_tutor(query="salam", skill_code="S4")
+    assert "S4" in ru_res["response"]
+    assert "GroupBy" in ru_res["response"]
+
+    # 3. Offline fallback generates skill-specific code across S1-S6 without hardcoded TargetCol
+    service.set_active_provider("offline")
+    s2_fb = service.ask_tutor(query="how does this work?", skill_code="S2")["response"]
+    assert "drop_duplicates" in s2_fb and "TargetCol" not in s2_fb
+
+    s3_fb = service.ask_tutor(query="how does this work?", skill_code="S3")["response"]
+    assert "astype(float)" in s3_fb and "TargetCol" not in s3_fb
+
+    s4_fb = service.ask_tutor(query="how does this work?", skill_code="S4")["response"]
+    assert "groupby" in s4_fb and "TargetCol" not in s4_fb
+
+    s6_fb = service.ask_tutor(query="how does this work?", skill_code="S6")["response"]
+    assert "min()" in s6_fb and "max()" in s6_fb and "TargetCol" not in s6_fb
+
+    # 4. PromptBuilder explicitly embeds skill name, anti-hallucination rules, and instructor framing
+    sys_p = PromptBuilder.build_system_prompt(
+        autonomy_level=0,
+        skill_code="S2",
+        dataset_summary="Columns: Name, Score",
+        user_role="instructor",
+    )
+    assert "Duplicate Detection & Deduplication" in sys_p
+    assert "STRICT ANTI-HALLUCINATION" in sys_p
+    assert "INSTRUCTOR / FACULTY MODE" in sys_p
+
+    # 5. Cohort analytics skill breakdown matches SKILL_MAP
+    cohort = service.get_instructor_cohort_analytics()
+    by_code = {s["code"]: s["name"] for s in cohort["skills_breakdown"]}
+    for code, info in SKILL_MAP.items():
+        assert by_code[code] == info["name"]

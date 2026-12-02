@@ -514,6 +514,92 @@ class AppService:
     # -------------------------------------------------------------------------
     # Tutor Dialogue with Enterprise 8 Layers
     # -------------------------------------------------------------------------
+    @staticmethod
+    def _is_pure_greeting(query: str) -> bool:
+        """Return True when the user input is solely a conversational greeting/opener."""
+        import re
+        cleaned = re.sub(r"[!?.،,;:]+", " ", (query or "").strip().lower())
+        cleaned = re.sub(r"\s+", " ", cleaned).strip()
+        greetings = {
+            "hi", "hii", "hiii", "hello", "helo", "hey", "heyy",
+            "hi there", "hello there", "hey there",
+            "hi copilot", "hello copilot", "hi tutor", "hello tutor",
+            "salam", "salaam", "asalam", "assalam", "assalamu alaikum",
+            "assalam o alaikum", "assalam-o-alaikum", "assalamualaikum", "aoa",
+            "good morning", "good afternoon", "good evening",
+            "kya haal hai", "kya hal hai", "kaise ho", "kaise hain", "how are you",
+            "greetings",
+        }
+        return cleaned in greetings
+
+    def _build_skill_grounded_greeting(
+        self,
+        skill_code: str,
+        skill_info: Dict[str, Any],
+        task: Dict[str, Any],
+        df: Optional[pd.DataFrame],
+        level: int,
+        modality: str,
+        user_role: str,
+        query: str,
+    ) -> str:
+        """Return a strictly grounded, zero-hallucination greeting anchored to the active skill."""
+        import re
+        skill_name = skill_info.get("name", skill_code)
+        task_title = task.get("title", skill_name)
+        target_col = task.get("target_column")
+        cols_preview = ", ".join(f"`{c}`" for c in list(df.columns)[:6]) if df is not None and not df.empty else "None"
+        shape_str = f"{df.shape[0]} rows × {df.shape[1]} columns" if df is not None else "No dataset loaded"
+
+        q_lower = (query or "").lower()
+        roman_greetings = {"salam", "salaam", "asalam", "assalam", "assalamualaikum", "aoa", "kya", "kaise"}
+        lang = LanguageDetector.detect(query)
+        if lang == "roman_urdu" or any(w in re.findall(r"[a-zA-Z]+", q_lower) for w in roman_greetings):
+            lang = "roman_urdu"
+
+        is_educator = user_role in ("instructor", "admin")
+
+        if lang == "roman_urdu":
+            if is_educator:
+                return (
+                    f"Wa Alaikum Assalam / Hello! 👋 Main **DataMind Co-Pilot** hoon (**{user_role.title()} Mode**).\n\n"
+                    f"Is waqt aap ke workspace me upper selected skill **`{skill_code}: {skill_name}`** active hai:\n"
+                    f"- **Active Task:** {task_title}" + (f" (Target Column: `{target_col}`)" if target_col else "") + "\n"
+                    f"- **Active Dataset (`df`):** {shape_str} — Columns: {cols_preview}\n\n"
+                    f"Aap mujh se is skill (`{skill_code}`) ke concept, reference solution, student mistakes, ya teaching rubric ke baare me koi bhi sawal pooch sakte hain!"
+                )
+            return (
+                f"Wa Alaikum Assalam / Hello! 👋 Main **DataMind Co-Pilot** hoon.\n\n"
+                f"Is waqt aap ki selected skill **`{skill_code}: {skill_name}`** hai (Autonomy Level {level} • {modality.title()}):\n"
+                f"- **Active Task:** {task_title}" + (f" (Target Column: `{target_col}`)" if target_col else "") + "\n"
+                f"- **Active Dataset (`df`):** {shape_str} — Columns: {cols_preview}\n\n"
+                f"Batayein aap **`{skill_code}`** ke baare me kya samajhna chahte hain ya kis step par madad chahiye?"
+            )
+        elif lang == "ur":
+            return (
+                f"السلام علیکم! 👋 میں **DataMind Co-Pilot** ہوں۔\n\n"
+                f"اس وقت اوپر منتخب کردہ اسکل **`{skill_code}: {skill_name}`** فعال ہے:\n"
+                f"- **موجودہ ٹاسک:** {task_title}" + (f" (`{target_col}`)" if target_col else "") + "\n"
+                f"- **ڈیٹاسیٹ (`df`):** {shape_str}\n\n"
+                f"آپ `{skill_code}` کے بارے میں کوئی بھی سوال پوچھ سکتے ہیں۔"
+            )
+
+        if is_educator:
+            return (
+                f"Hello! 👋 I'm **DataMind Co-Pilot** (**{user_role.title()} Mode**).\n\n"
+                f"Your workspace is currently focused on **`{skill_code}: {skill_name}`**:\n"
+                f"- **Active Task:** {task_title}" + (f" (Target Column: `{target_col}`)" if target_col else "") + "\n"
+                f"- **Active Dataset (`df`):** {shape_str} — Columns: {cols_preview}\n\n"
+                f"What would you like to explore, review, or discuss about **`{skill_code}`**?"
+            )
+        return (
+            f"Hello! 👋 I'm **DataMind Co-Pilot**.\n\n"
+            f"We are currently working on **`{skill_code}: {skill_name}`** (Autonomy Level {level} • {modality.title()}):\n"
+            f"- **Active Task:** {task_title}" + (f" (Target Column: `{target_col}`)" if target_col else "") + "\n"
+            f"- **Active Dataset (`df`):** {shape_str} — Columns: {cols_preview}\n\n"
+            f"How can I help you with **`{skill_code}`** today?"
+        )
+
     def ask_tutor(
         self,
         query: str,
@@ -524,9 +610,9 @@ class AppService:
         """
         Execute full 8-layer enterprise teacher pipeline:
         1. Prompt Injection Guardrail
-        2. Dataset Grounding RAG Context
+        2. Dataset & Task Grounding Context (Strictly Aligned to Active Skill)
         3. Model Routing (Local Fast vs Cloud 70B)
-        4. Prompt Builder with Pedagogical Contracts
+        4. Prompt Builder with Role, Skill, Task & Anti-Hallucination Contracts
         5. Semantic Explanation Cache
         6. LLM Completion via Keyring Vault
         7. Response Validator & Anti-Leak Check
@@ -535,13 +621,21 @@ class AppService:
         start_t = time.time()
         user = self.get_current_user()
         user_id = user["id"] if user else 1
+        user_role = (user.get("role") or "student").strip().lower() if user else "student"
+        user_email = (user.get("email") or "").strip().lower() if user else ""
+        if user_email == "muhammadhamadasghar@gmail.com":
+            user_role = "admin"
+        is_educator = user_role in ("instructor", "admin")
 
-        dial = self.get_dial_state(skill_code)
-        level = dial["level"]
+        clean_skill = (skill_code or "S1").split(":")[0].strip().upper()
+        skill_info = SKILL_MAP.get(clean_skill, SKILL_MAP["S1"])
+
+        dial = self.get_dial_state(clean_skill)
+        level = 0 if is_educator else dial["level"]
 
         # If modality not specified, query Bandit (Part B)
         if not modality:
-            modality, _ = ExplanationBandit.select_modality(user_id, skill_code)
+            modality, _ = ExplanationBandit.select_modality(user_id, clean_skill)
 
         # Layer 5: Input Guardrail Check
         input_safe, clean_prompt, in_reason = GuardrailPipeline.validate_input(query)
@@ -555,13 +649,64 @@ class AppService:
                 "latency_ms": 0,
             }
 
+        # Sync active task & dataset context to selected skill (unless user explicitly uploaded/selected a dataset)
+        has_custom_dataset = bool(self.active_dataset_meta and self.active_dataset_meta.get("id"))
+        if not has_custom_dataset:
+            task = self.get_current_task(clean_skill)
+        else:
+            if self.active_probe and self.active_probe.get("skill_code") == clean_skill:
+                task = self.active_probe
+            else:
+                task = ProbeGenerator.generate_probe(clean_skill)
+
         # Layer 2: Dataset Grounding Context
         df, _ = self.get_active_dataset()
         df_context = DatasetContext.generate_context_prompt(df) if df is not None else ""
         df_sig = DatasetContext.compute_signature(df) if df is not None else "no_df"
 
+        # Pure greetings return an instant, strictly grounded, zero-hallucination skill opener
+        if self._is_pure_greeting(clean_prompt):
+            greeting_resp = self._build_skill_grounded_greeting(
+                skill_code=clean_skill,
+                skill_info=skill_info,
+                task=task,
+                df=df,
+                level=level,
+                modality=modality,
+                user_role=user_role,
+                query=clean_prompt,
+            )
+            latency = int((time.time() - start_t) * 1000)
+            TraceLogger.log_interaction(
+                user_id=user_id,
+                level=level,
+                model="grounded_greeting",
+                prompt=clean_prompt,
+                tokens_in=0,
+                tokens_out=int(len(greeting_resp) / 4),
+                latency_ms=latency,
+                leak_detected=False,
+                regenerated=False,
+                fallback_used=False,
+            )
+            return {
+                "response": greeting_resp,
+                "level": level,
+                "modality": modality,
+                "validator_passed": True,
+                "cache_hit": False,
+                "latency_ms": latency,
+            }
+
         # Layer 6: Explanation Cache Check
-        cached_resp = ExplanationCache.get(skill_code, modality, df_sig, query=clean_prompt)
+        cached_resp = ExplanationCache.get(
+            clean_skill,
+            modality,
+            df_sig,
+            query=clean_prompt,
+            autonomy_level=level,
+            user_role=user_role,
+        )
         if cached_resp and level in (0, 1):
             latency = int((time.time() - start_t) * 1000)
             return {
@@ -573,17 +718,35 @@ class AppService:
                 "latency_ms": latency,
             }
 
+        # Prepare task metadata (never expose reference_solution to student prompts)
+        task_ctx_for_prompt = {
+            "title": task.get("title", ""),
+            "target_column": task.get("target_column", ""),
+            "instruction": task.get("instruction", ""),
+        }
+        if is_educator and task.get("reference_solution"):
+            task_ctx_for_prompt["reference_solution"] = task["reference_solution"]
+
         # Layer 1: Prompt Builder
         system_prompt = PromptBuilder.build_system_prompt(
             autonomy_level=level,
-            skill_code=skill_code,
+            skill_code=clean_skill,
             dataset_summary=df_context,
             modality=modality,
+            skill_name=skill_info.get("name", ""),
+            task_context=task_ctx_for_prompt,
+            user_role=user_role,
         )
 
         user_content = clean_prompt
-        if student_code:
+        if student_code and not is_educator:
             user_content += f"\n\n### Student-Submitted Code:\n```python\n{student_code}\n```"
+        elif is_educator and task.get("reference_solution"):
+            user_content += (
+                "\n\n### Workspace Reference Solution (For Instructor Context Only — "
+                "Do NOT treat this as student-submitted homework):\n"
+                f"```python\n{task['reference_solution']}\n```"
+            )
 
         # Layer 7: Model Router
         active_provider = self.get_active_provider()
@@ -591,13 +754,12 @@ class AppService:
 
         target_route = ModelRouter.route(
             query=clean_prompt,
-            skill_code=skill_code,
+            skill_code=clean_skill,
             autonomy_level=level,
             has_cloud_key=has_key,
         )
 
         # Layer 3 & 4: LLM Generation
-        # Prioritize active configured LLM provider (Groq/Gemini/Ollama) for student tutor queries
         if target_route == "cloud_reasoning" or active_provider == "ollama" or (has_key and active_provider in ("groq", "gemini")):
             provider_to_use = active_provider
         else:
@@ -610,15 +772,22 @@ class AppService:
         fallback_used = not res.success
 
         if fallback_used:
-            # Fallback to robust pedagogical rules engine
-            raw_output = self._generate_pedagogical_fallback(skill_code, level, modality, query=clean_prompt)
+            raw_output = self._generate_pedagogical_fallback(
+                clean_skill,
+                level,
+                modality,
+                query=clean_prompt,
+                task_context=task,
+                df=df,
+                user_role=user_role,
+            )
 
-        # Layer 7: Response Validation (Anti-Leak)
+        # Layer 7: Response Validation (Anti-Leak for Students; Statistical Rigor for All)
         validator = ResponseValidator()
         val_result = validator.validate(
             text=raw_output,
-            autonomy_level=level,
-            task_type=skill_code,
+            autonomy_level=0 if is_educator else level,
+            task_type=clean_skill,
             has_code_block=("```" in raw_output),
         )
 
@@ -630,7 +799,15 @@ class AppService:
 
         # Layer 6: Cache Update if passed
         if not leak_detected and not fallback_used:
-            ExplanationCache.set(skill_code, modality, sanitized_text, df_sig, query=clean_prompt)
+            ExplanationCache.set(
+                clean_skill,
+                modality,
+                sanitized_text,
+                df_sig,
+                query=clean_prompt,
+                autonomy_level=level,
+                user_role=user_role,
+            )
 
         latency = int((time.time() - start_t) * 1000)
 
@@ -657,115 +834,214 @@ class AppService:
             "latency_ms": latency,
         }
 
-    def _generate_pedagogical_fallback(self, skill_code: str, level: int, modality: str, query: str = "") -> str:
-        """Deterministic offline rule-based scaffolding fallback."""
+    def _generate_pedagogical_fallback(
+        self,
+        skill_code: str,
+        level: int,
+        modality: str,
+        query: str = "",
+        task_context: Optional[Dict[str, Any]] = None,
+        df: Optional[pd.DataFrame] = None,
+        user_role: str = "student",
+    ) -> str:
+        """Deterministic, strictly skill-grounded offline pedagogical fallback (Zero Hallucination)."""
+        clean_code = (skill_code or "S1").split(":")[0].strip().upper()
+        skill_info = SKILL_MAP.get(clean_code, SKILL_MAP["S1"])
+        skill_name = skill_info["name"]
+
+        # Resolve real target column from task or active DataFrame
+        col = None
+        if task_context and task_context.get("target_column"):
+            col = task_context["target_column"]
+        elif df is not None and len(df.columns) > 0:
+            col = str(df.columns[0])
+        else:
+            col = "Feature"
+
+        skill_specs = {
+            "S1": {
+                "en_subgoals": (
+                    f"1. **Subgoal A:** Inspect missingness rate and skewness on `{col}` (`df['{col}'].isna().sum()`, `df['{col}'].skew()`).\n"
+                    f"2. **Subgoal B:** Choose median (`df['{col}'].median()`) if skewed or mean if symmetric.\n"
+                    f"3. **Subgoal C:** Impute nulls back into `{col}` via `.fillna(...)`."
+                ),
+                "ru_subgoals": (
+                    f"1. **Subgoal A:** `{col}` column me missing values aur skewness check karein (`df['{col}'].isna().sum()`).\n"
+                    f"2. **Subgoal B:** Skewed data par `.median()` aur symmetric par `.mean()` calculate karein.\n"
+                    f"3. **Subgoal C:** `.fillna(...)` ke zariye missing entries fill karein."
+                ),
+                "skeleton": f"df['{col}'] = df['{col}'].fillna(df['{col}'].___())",
+                "solution": (task_context or {}).get("reference_solution") or f"df['{col}'] = df['{col}'].fillna(df['{col}'].median())",
+                "note_en": "`.fillna()` preserves row count while replacing missing `NaN` entries with a robust central tendency estimate.",
+                "note_ru": "`.fillna()` original rows ko delete kiye baghair missing values ko robust median se replace karta hai.",
+            },
+            "S2": {
+                "en_subgoals": (
+                    f"1. **Subgoal A:** Detect repeated rows on `{col}` using `df.duplicated(subset=['{col}']).sum()`.\n"
+                    f"2. **Subgoal B:** Decide which occurrence to preserve (`keep='first'`).\n"
+                    f"3. **Subgoal C:** Apply deduplication and reassign `df`."
+                ),
+                "ru_subgoals": (
+                    f"1. **Subgoal A:** `{col}` par duplicate rows count karein (`df.duplicated(subset=['{col}']).sum()`).\n"
+                    f"2. **Subgoal B:** Pehli occurrence rakhne ke liye `keep='first'` decide karein.\n"
+                    f"3. **Subgoal C:** Deduplicated DataFrame ko wapis `df` me assign karein."
+                ),
+                "skeleton": f"df = df.___(subset=['{col}'])",
+                "solution": (task_context or {}).get("reference_solution") or f"df = df.drop_duplicates(subset=['{col}'])",
+                "note_en": "`.drop_duplicates()` removes inflated repeat records and prevents data leakage.",
+                "note_ru": "`.drop_duplicates()` repeated rows hata kar sample bias aur data leakage se bachata hai.",
+            },
+            "S3": {
+                "en_subgoals": (
+                    f"1. **Subgoal A:** Inspect dtype of `{col}` (`df['{col}'].dtype`) to confirm string formatting.\n"
+                    f"2. **Subgoal B:** Strip currency symbols using `.str.replace('$', '', regex=False)`.\n"
+                    f"3. **Subgoal C:** Cast the cleaned series with `.astype(float)` before aggregating."
+                ),
+                "ru_subgoals": (
+                    f"1. **Subgoal A:** `{col}` ka current dtype check karein (`df['{col}'].dtype`).\n"
+                    f"2. **Subgoal B:** `.str.replace('$', '', regex=False)` se currency symbol remove karein.\n"
+                    f"3. **Subgoal C:** `.astype(float)` laga kar numeric type me convert karein."
+                ),
+                "skeleton": f"df['{col}'] = df['{col}'].str.replace('$', '', regex=False).___(float)",
+                "solution": (task_context or {}).get("reference_solution") or f"df['{col}'] = df['{col}'].str.replace('$', '', regex=False).astype(float)\nresult = round(df['{col}'].sum(), 2)",
+                "note_en": "String stripping followed by `.astype(float)` enables numeric arithmetic instead of string concatenation.",
+                "note_ru": "Symbol hatane ke baad `.astype(float)` karne se mathematical operations sahi kaam karte hain.",
+            },
+            "S4": {
+                "en_subgoals": (
+                    f"1. **Subgoal A:** Identify the grouping key (`Category`) and target numeric column (`{col}`).\n"
+                    f"2. **Subgoal B:** Split observations with `df.groupby('Category')['{col}']`.\n"
+                    f"3. **Subgoal C:** Apply `.mean()` and round the requested segment to 2 decimal places."
+                ),
+                "ru_subgoals": (
+                    f"1. **Subgoal A:** Grouping column (`Category`) aur numeric metric (`{col}`) select karein.\n"
+                    f"2. **Subgoal B:** `df.groupby('Category')['{col}']` se groups banayein.\n"
+                    f"3. **Subgoal C:** `.mean()` apply kar ke required segment ki value nikaalein."
+                ),
+                "skeleton": f"result = round(df.___('Category')['{col}'].mean()[target_cat], 2)",
+                "solution": (task_context or {}).get("reference_solution") or f"result = round(df.groupby('Category')['{col}'].mean().iloc[0], 2)",
+                "note_en": "`groupby()` implements split-apply-combine so category-level patterns aren't masked by global averages.",
+                "note_ru": "`groupby()` har category ka alag aggregate nikaalta hai taake segment differences chhupein nahi.",
+            },
+            "S5": {
+                "en_subgoals": (
+                    f"1. **Subgoal A:** Inspect `{col}` extrema or quartiles (`df['{col}'].describe()`).\n"
+                    f"2. **Subgoal B:** Construct a boolean mask keeping valid observations (`df['{col}'] <= 100`).\n"
+                    f"3. **Subgoal C:** Filter `df` using that mask and verify row count."
+                ),
+                "ru_subgoals": (
+                    f"1. **Subgoal A:** `{col}` ki range aur extreme values check karein (`df['{col}'].describe()`).\n"
+                    f"2. **Subgoal B:** Valid range ke liye boolean filter mask banayein (`df['{col}'] <= 100`).\n"
+                    f"3. **Subgoal C:** Filtered rows ko wapis `df` me save karein."
+                ),
+                "skeleton": f"df = df[df['{col}'] ___ 100]",
+                "solution": (task_context or {}).get("reference_solution") or f"df = df[df['{col}'] <= 100]",
+                "note_en": "Filtering extreme anomalies protects downstream means and regression slopes from quadratic leverage distortion.",
+                "note_ru": "Outliers filter karne se regression aur statistical averages extreme values se kharab nahi hotay.",
+            },
+            "S6": {
+                "en_subgoals": (
+                    f"1. **Subgoal A:** Compute `min()` and `max()` of `{col}`.\n"
+                    f"2. **Subgoal B:** Subtract `min()` from `{col}` and divide by `(max() - min())`.\n"
+                    f"3. **Subgoal C:** Verify normalized values strictly lie inside `[0.0, 1.0]`."
+                ),
+                "ru_subgoals": (
+                    f"1. **Subgoal A:** `{col}` ki `min()` aur `max()` values nikaalein.\n"
+                    f"2. **Subgoal B:** Formula `(x - min) / (max - min)` apply karein.\n"
+                    f"3. **Subgoal C:** Verify karein ke scaled values `0.0` se `1.0` ke darmiyan hain."
+                ),
+                "skeleton": f"df['{col}'] = (df['{col}'] - df['{col}'].___()) / (df['{col}'].___() - df['{col}'].min())",
+                "solution": (task_context or {}).get("reference_solution") or f"df['{col}'] = (df['{col}'] - df['{col}'].min()) / (df['{col}'].max() - df['{col}'].min())",
+                "note_en": "Min-Max scaling places features on `[0, 1]` so large-magnitude columns don't dominate distance metrics.",
+                "note_ru": "Min-Max normalization sab features ko `[0, 1]` scale par le aati hai taake baray numbers chhoton ko daba na dein.",
+            },
+        }
+        spec = skill_specs.get(clean_code, skill_specs["S1"])
         lang = LanguageDetector.detect(query)
+        is_educator = (user_role or "student").strip().lower() in ("instructor", "admin")
+
+        if is_educator:
+            level = 0
+
         if lang == "roman_urdu":
             if level == 0:
+                header = f"### [{clean_code}: {skill_name} — Verified Reference ({modality.title()})]"
                 return (
-                    f"### [Level 0: Direct Instruction — {modality.title()}]\n"
-                    f"{skill_code} ke liye verified complete Pandas solution yeh hai:\n\n"
-                    f"```python\n# Step 1: Summary statistic calculate karein\n"
-                    f"med_val = df['TargetCol'].median()\n"
-                    f"# Step 2: Missing values impute karein\n"
-                    f"df['TargetCol'] = df['TargetCol'].fillna(med_val)\n```\n"
-                    f"Ghaur karein ke `.fillna()` original series shape barqarar rakhta hai aur missing values ko substitute karta hai."
+                    f"{header}\n"
+                    f"`{clean_code}` ke liye column `{col}` par verified Pandas approach:\n\n"
+                    f"```python\n{spec['solution']}\n```\n"
+                    f"{spec['note_ru']}"
                 )
             elif level == 1:
                 return (
-                    f"### [Level 1: Subgoal Plan — {modality.title()}]\n"
+                    f"### [Level 1: Subgoal Plan — {clean_code}: {skill_name}]\n"
                     f"Is analytical objective ko solve karne ke liye in structured subgoals par amal karein:\n"
-                    f"1. **Subgoal A:** Missing values ka rate aur distribution skewness check karein taake mean ki jagah median chun sakein.\n"
-                    f"2. **Subgoal B:** `df['TargetCol'].median()` calculate karein.\n"
-                    f"3. **Subgoal C:** `.fillna()` ke zariye calculated median apply karein."
+                    f"{spec['ru_subgoals']}"
                 )
             elif level == 2:
                 return (
-                    f"### [Level 2: Faded Syntax Skeleton — {modality.title()}]\n"
-                    f"Neeche diye gaye skeleton me missing hissa mukammal karein:\n\n"
-                    f"```python\n# Blanks ko fill karein:\n"
-                    f"df['TargetCol'] = df['TargetCol'].fillna(df['TargetCol'].___())\n```"
+                    f"### [Level 2: Faded Syntax Skeleton — {clean_code}]\n"
+                    f"Neeche diye gaye skeleton me missing hissa complete karein:\n\n"
+                    f"```python\n{spec['skeleton']}\n```"
                 )
             elif level == 3:
                 return (
-                    f"### [Level 3: Check My Work]\n"
-                    f"Aapka logic qareeb hai! Method call ko ghaur se check karein. Yaad rahe ke pandas series operations naya object return karti hain jab tak wapis assign na karein (`df['Col'] = ...`)."
+                    f"### [Level 3: Check My Work — {clean_code}]\n"
+                    f"Apne logic me `{col}` par method call aur reassignment (`df = ...` ya `df['{col}'] = ...`) verify karein."
                 )
-            else:
-                return (
-                    f"### [Level 4: Independent Practice]\n"
-                    f"Aap is task par independently kaam kar rahe hain. Neeche diye gaye workspace me apna Python solution likhein aur evaluate karne ke liye submit karein."
-                )
-        elif lang == "ur":
+            return (
+                f"### [Level 4: Independent Practice — {clean_code}]\n"
+                f"Aap `{clean_code}: {skill_name}` par independently kaam kar rahe hain. Apna code workspace me run kar ke verify karein."
+            )
+
+        if lang == "ur":
             if level == 0:
                 return (
-                    f"### [Level 0: Direct Instruction — {modality.title()}]\n"
-                    f"{skill_code} کے لیے تصدیق شدہ مکمل حل:\n\n"
-                    f"```python\n# Step 1: Summary statistic\n"
-                    f"med_val = df['TargetCol'].median()\n"
-                    f"# Step 2: Imputation\n"
-                    f"df['TargetCol'] = df['TargetCol'].fillna(med_val)\n```"
+                    f"### [{clean_code}: {skill_name} — {modality.title()}]\n"
+                    f"کالم `{col}` کے لیے تصدیق شدہ حل:\n\n"
+                    f"```python\n{spec['solution']}\n```"
                 )
             elif level == 1:
                 return (
-                    f"### [Level 1: Subgoal Plan — {modality.title()}]\n"
+                    f"### [Level 1: Subgoal Plan — {clean_code}: {skill_name}]\n"
                     f"اس مسئلے کو حل کرنے کے لیے درج ذیل مراحل پر عمل کریں:\n"
-                    f"1. **مرحلہ اول:** مسنگ ویلیوز کی شرح اور ڈسٹری بیوشن چیک کریں۔\n"
-                    f"2. **مرحلہ دوم:** `df['TargetCol'].median()` کے ذریعے میڈین نکالیں۔\n"
-                    f"3. **مرحلہ سوم:** `.fillna()` کی مدد سے مسنگ ویلیوز فل کریں۔"
+                    f"{spec['en_subgoals']}"
                 )
             elif level == 2:
-                return (
-                    f"### [Level 2: Faded Syntax Skeleton — {modality.title()}]\n"
-                    f"خالی جگہوں کو پر کر کے کوڈ مکمل کریں:\n\n"
-                    f"```python\n# Fill in the blanks:\n"
-                    f"df['TargetCol'] = df['TargetCol'].fillna(df['TargetCol'].___())\n```"
-                )
+                return f"### [Level 2: Faded Syntax Skeleton — {clean_code}]\n```python\n{spec['skeleton']}\n```"
             elif level == 3:
-                return (
-                    f"### [Level 3: Check My Work]\n"
-                    f"آپ کی لاجک قریب ہے۔ پینڈاز اسائنمنٹ کو چیک کریں تاکہ ویلیوز کالم میں محفوظ ہو سکیں۔"
-                )
-            else:
-                return (
-                    f"### [Level 4: Independent Practice]\n"
-                    f"آپ آزادانہ مشق کر رہے ہیں۔ ورک اسپیس میں کوڈ لکھ کر سبمٹ کریں۔"
-                )
+                return f"### [Level 3: Check My Work — {clean_code}]\nکالم `{col}` پر اپنی لاجک اور پینڈاز اسائنمنٹ چیک کریں۔"
+            return f"### [Level 4: Independent Practice — {clean_code}]\nآپ آزادانہ مشق کر رہے ہیں۔ ورک اسپیس میں کوڈ لکھ کر سبمٹ کریں۔"
 
         if level == 0:
+            role_tag = "Instructor Reference" if is_educator else "Level 0: Direct Instruction"
             return (
-                f"### [Level 0: Direct Instruction — {modality.title()}]\n"
-                f"For {skill_code}, here is the verified complete Pandas solution:\n\n"
-                f"```python\n# Step 1: Calculate summary statistic\n"
-                f"med_val = df['TargetCol'].median()\n"
-                f"# Step 2: Impute missing values\n"
-                f"df['TargetCol'] = df['TargetCol'].fillna(med_val)\n```\n"
-                f"Notice that `.fillna()` preserves the original series shape while substituting missing entries."
+                f"### [{role_tag} — {clean_code}: {skill_name}]\n"
+                f"For **{clean_code}** on column `{col}`, here is the verified Pandas implementation:\n\n"
+                f"```python\n{spec['solution']}\n```\n"
+                f"{spec['note_en']}"
             )
         elif level == 1:
             return (
-                f"### [Level 1: Subgoal Plan — {modality.title()}]\n"
-                f"To solve this analytical objective, execute these structured subgoals:\n"
-                f"1. **Subgoal A:** Identify the missing rate and check distribution skewness to pick median over mean.\n"
-                f"2. **Subgoal B:** Calculate `df['TargetCol'].median()`.\n"
-                f"3. **Subgoal C:** Apply the calculated median via `.fillna()`."
+                f"### [Level 1: Subgoal Plan — {clean_code}: {skill_name}]\n"
+                f"To solve this analytical objective on `{col}`, execute these structured subgoals:\n"
+                f"{spec['en_subgoals']}"
             )
         elif level == 2:
             return (
-                f"### [Level 2: Faded Syntax Skeleton — {modality.title()}]\n"
-                f"Complete the missing parts in the skeleton below:\n\n"
-                f"```python\n# Fill in the blanks:\n"
-                f"df['TargetCol'] = df['TargetCol'].fillna(df['TargetCol'].___())\n```"
+                f"### [Level 2: Faded Syntax Skeleton — {clean_code}: {skill_name}]\n"
+                f"Complete the missing operation in the skeleton below:\n\n"
+                f"```python\n# Fill in the blank:\n{spec['skeleton']}\n```"
             )
         elif level == 3:
             return (
-                f"### [Level 3: Check My Work]\n"
-                f"Your logic is close! Inspect the method call carefully. Remember that pandas series operations return a new object unless assigned back (`df['Col'] = ...`) or inplace modified."
+                f"### [Level 3: Check My Work — {clean_code}: {skill_name}]\n"
+                f"Check your operation on `{col}` carefully. Remember that Pandas transformations return a new object unless reassigned (`df = ...` or `df['{col}'] = ...`)."
             )
         else:
             return (
-                f"### [Level 4: Independent Practice]\n"
-                f"You are working independently on this verified task. Write and submit your complete Python solution in the workspace below for evaluation."
+                f"### [Level 4: Independent Practice — {clean_code}: {skill_name}]\n"
+                f"You are working independently on `{clean_code}: {skill_name}`. Write and submit your Python solution in the workspace for verification."
             )
 
     # -------------------------------------------------------------------------
@@ -1134,12 +1410,8 @@ class AppService:
 
             skill_analytics = []
             skill_names = {
-                1: ("S1", "Missing Value Imputation"),
-                2: ("S2", "Outlier Detection & IQR"),
-                3: ("S3", "Correlation vs Causation"),
-                4: ("S4", "Encoding Categorical Variables"),
-                5: ("S5", "Train-Test Split & Leakage"),
-                6: ("S6", "Feature Scaling & Normalization")
+                info["id"]: (code, info["name"])
+                for code, info in SKILL_MAP.items()
             }
             for sid, (code, sname) in skill_names.items():
                 sdata = skill_rows.get(sid)

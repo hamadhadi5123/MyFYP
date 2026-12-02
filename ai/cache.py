@@ -37,8 +37,20 @@ class ExplanationCache:
             )
 
     @classmethod
-    def _make_key(cls, skill_code: str, modality: str, dataset_signature: str, query: str = "") -> str:
-        raw = f"{skill_code.strip().upper()}:{modality.strip().lower()}:{dataset_signature.strip()}"
+    def _make_key(
+        cls,
+        skill_code: str,
+        modality: str,
+        dataset_signature: str,
+        query: str = "",
+        autonomy_level: Optional[int] = None,
+        user_role: str = "",
+    ) -> str:
+        raw = f"v2:{skill_code.strip().upper()}:{modality.strip().lower()}:{dataset_signature.strip()}"
+        if autonomy_level is not None:
+            raw += f":lvl{int(autonomy_level)}"
+        if user_role and user_role.strip():
+            raw += f":{user_role.strip().lower()}"
         if query and query.strip():
             raw += f":{query.strip().lower()}"
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()
@@ -51,9 +63,18 @@ class ExplanationCache:
         dataset_signature: str = "default",
         conn: Optional[sqlite3.Connection] = None,
         query: str = "",
+        autonomy_level: Optional[int] = None,
+        user_role: str = "",
     ) -> Optional[str]:
         """Look up cached explanation if valid and not expired."""
-        cache_key = cls._make_key(skill_code, modality, dataset_signature, query=query)
+        cache_key = cls._make_key(
+            skill_code,
+            modality,
+            dataset_signature,
+            query=query,
+            autonomy_level=autonomy_level,
+            user_role=user_role,
+        )
         now = time.time()
         should_close = False
         if conn is None:
@@ -101,9 +122,18 @@ class ExplanationCache:
         ttl_hours: int = 168,  # Default 7 days
         conn: Optional[sqlite3.Connection] = None,
         query: str = "",
+        autonomy_level: Optional[int] = None,
+        user_role: str = "",
     ) -> None:
         """Store explanation in persistent cache."""
-        cache_key = cls._make_key(skill_code, modality, dataset_signature, query=query)
+        cache_key = cls._make_key(
+            skill_code,
+            modality,
+            dataset_signature,
+            query=query,
+            autonomy_level=autonomy_level,
+            user_role=user_role,
+        )
         now = time.time()
         expires_at = now + (ttl_hours * 3600)
         should_close = False

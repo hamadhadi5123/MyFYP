@@ -69,8 +69,42 @@ MODALITY_INSTRUCTIONS = {
 }
 
 
+CANONICAL_SKILL_META: Dict[str, Dict[str, str]] = {
+    "S1": {
+        "name": "Missing Values Identification & Imputation",
+        "category": "Data Cleaning",
+        "focus": "Detecting null/NaN values and selecting robust median vs mean imputation with `.fillna()`.",
+    },
+    "S2": {
+        "name": "Duplicate Detection & Deduplication",
+        "category": "Data Cleaning",
+        "focus": "Identifying exact or subset duplicate rows and removing them safely with `.drop_duplicates()`.",
+    },
+    "S3": {
+        "name": "Datatype Conversion & String Cleaning",
+        "category": "Data Cleaning",
+        "focus": "Cleaning formatted string columns (e.g., stripping '$' or text noise) and casting with `.astype(float)` / `pd.to_numeric()`.",
+    },
+    "S4": {
+        "name": "GroupBy & Aggregation",
+        "category": "Exploratory Analysis",
+        "focus": "Applying split-apply-combine aggregation via `df.groupby(...)` to compute per-segment statistics.",
+    },
+    "S5": {
+        "name": "Outlier Detection & Filtering",
+        "category": "Data Cleaning",
+        "focus": "Detecting extreme anomalies via IQR / domain bounds and filtering rows with boolean masks.",
+    },
+    "S6": {
+        "name": "Feature Scaling & Normalization",
+        "category": "Feature Engineering",
+        "focus": "Rescaling continuous features onto `[0, 1]` using Min-Max normalization `(x - min) / (max - min)`.",
+    },
+}
+
+
 class PromptBuilder:
-    """Builds calibrated prompts satisfying autonomy and modality contracts."""
+    """Builds calibrated prompts satisfying autonomy, role, skill alignment, and anti-hallucination contracts."""
 
     @classmethod
     def build_system_prompt(
@@ -79,17 +113,54 @@ class PromptBuilder:
         skill_code: str = "S1",
         dataset_summary: str = "",
         modality: Optional[str] = None,
+        skill_name: str = "",
+        task_context: Optional[Dict[str, Any]] = None,
+        user_role: str = "student",
     ) -> str:
+        clean_code = (skill_code or "S1").split(":")[0].strip().upper()
+        meta = CANONICAL_SKILL_META.get(clean_code, {})
+        resolved_name = skill_name or meta.get("name", clean_code)
+        resolved_focus = meta.get("focus", "")
+
         base = (
             "You are DataMind, an AI Educational Data Science Co-Pilot.\n"
-            "Your fundamental thesis: Success = 'You need me less, not more.'\n"
-            "You MUST strictly adhere to the Wood, Bruner & Ross (1976) scaffolding level below.\n\n"
+            "Your fundamental thesis: Success = 'You need me less, not more.'\n\n"
         )
 
-        base += f"CURRENT SKILL: {skill_code}\n\n"
+        base += (
+            f"ACTIVE TARGET SKILL:\n"
+            f"- Code: {clean_code}\n"
+            f"- Skill Name: {resolved_name}\n"
+        )
+        if resolved_focus:
+            base += f"- Core Scope: {resolved_focus}\n"
+        base += "\n"
 
-        level_text = LEVEL_PROMPTS.get(autonomy_level, LEVEL_PROMPTS[2])
-        base += f"{level_text}\n\n"
+        if task_context:
+            t_title = task_context.get("title", "")
+            t_col = task_context.get("target_column", "")
+            t_inst = task_context.get("instruction", "")
+            base += "ACTIVE WORKSPACE TASK:\n"
+            if t_title:
+                base += f"- Task: {t_title}\n"
+            if t_col:
+                base += f"- Target Column: `{t_col}`\n"
+            if t_inst:
+                base += f"- Task Instruction: {t_inst}\n"
+            base += "\n"
+
+        role_clean = (user_role or "student").strip().lower()
+        if role_clean in ("instructor", "admin"):
+            base += (
+                "USER ROLE: INSTRUCTOR / FACULTY MODE (LEVEL: 0 — FULL PEDAGOGICAL REFERENCE)\n"
+                "- You are speaking with an Instructor / Faculty Member reviewing or teaching this skill.\n"
+                "- Answer directly, accurately, and concisely about the ACTIVE TARGET SKILL above, its statistical theory, rubric rationale, common student misconceptions, or reference implementation.\n"
+                "- Do NOT treat the instructor as a novice student or claim they submitted student homework unless they explicitly ask you to review student code.\n\n"
+            )
+        else:
+            base += "You MUST strictly adhere to the Wood, Bruner & Ross (1976) scaffolding level below.\n\n"
+            level_text = LEVEL_PROMPTS.get(autonomy_level, LEVEL_PROMPTS[2])
+            base += f"{level_text}\n\n"
 
         if modality and modality.lower() in MODALITY_INSTRUCTIONS:
             base += f"{MODALITY_INSTRUCTIONS[modality.lower()]}\n\n"
@@ -97,23 +168,35 @@ class PromptBuilder:
         if dataset_summary:
             base += f"{dataset_summary}\n\n"
 
+        base += (
+            "STRICT ANTI-HALLUCINATION & GROUNDING DIRECTIVES (MANDATORY):\n"
+            "1. SKILL ALIGNMENT: Anchor EVERY response strictly to the ACTIVE TARGET SKILL above "
+            f"({clean_code}: {resolved_name}). NEVER answer about a different skill (e.g., do NOT explain missing-value `Age` imputation if {clean_code} is selected) unless the user explicitly asks about another topic.\n"
+            "2. ZERO FABRICATION: ONLY cite dataset dimensions, column names, dtypes, missing counts, min/max/median values, and sample rows that literally appear in `Active Dataset Grounding Context` or `ACTIVE WORKSPACE TASK`. "
+            "NEVER invent fake datasets (`data = {...}`), fake column names, fake medians, or fabricated outputs.\n"
+            "3. NO FALSE ATTRIBUTION: NEVER say 'in the dataset you described' or 'in the code you submitted' if the user did not provide one.\n"
+            "4. HONESTY ON MISSING INFO: If asked about a column or statistic not present in the active DataFrame, clearly report the exact columns that actually exist in `Active Dataset Grounding Context`.\n"
+            "5. GREETINGS & SHORT MESSAGES: If the user sends a brief greeting (e.g. 'hi', 'hello', 'salam'), greet them concisely in the same language, state that we are focused on "
+            f"`{clean_code}: {resolved_name}`, mention the active task/column if present, and ask how you can help — NEVER dump an unrequested multi-section tutorial or simulated dataset.\n\n"
+        )
+
         # Multilingual & Language Mirroring Directive
         base += (
             "CRITICAL MULTILINGUAL & LANGUAGE-MIRRORING DIRECTIVE:\n"
-            "You MUST dynamically detect the language and dialect of the student's question and reply in the EXACT SAME LANGUAGE:\n"
-            "- If the student writes in Roman Urdu (Urdu transliterated into English/Latin letters, e.g. 'ExamScore me missing values kaisy fill karein?', 'is ka solution kya hai', 'kyun use karte hain', 'mujhe samjhao', 'batao', 'kaise karein'):\n"
+            "You MUST dynamically detect the language and dialect of the user's question and reply in the EXACT SAME LANGUAGE:\n"
+            "- If the user writes in Roman Urdu (Urdu transliterated into English/Latin letters, e.g. 'ExamScore me missing values kaisy fill karein?', 'is ka solution kya hai', 'kyun use karte hain', 'mujhe samjhao', 'batao', 'kaise karein'):\n"
             "  You MUST answer in natural, fluent, pedagogical Roman Urdu (Urdu written in English alphabet).\n"
-            "- If the student writes in Urdu script (e.g. 'کیوں میڈین استعمال کرتے ہیں؟'):\n"
+            "- If the user writes in Urdu script (e.g. 'کیوں میڈین استعمال کرتے ہیں؟'):\n"
             "  You MUST answer in fluent Urdu script (اردو).\n"
-            "- If the student writes in English:\n"
+            "- If the user writes in English:\n"
             "  You MUST answer in clear, pedagogical English.\n"
-            "- If the student writes in any other language:\n"
+            "- If the user writes in any other language:\n"
             "  You MUST answer in that language.\n\n"
             "CODE & SYNTAX INTEGRITY:\n"
             "Regardless of the conversational language:\n"
-            "- ALWAYS keep Python code, method names, column names, and pandas syntax in standard English backticks (e.g. `df['ExamScore'].fillna(...)`, `.median()`, `df`, `Series`).\n"
+            "- ALWAYS keep Python code, method names, column names, and pandas syntax in standard English backticks (e.g. `df['col']`, `.median()`, `.drop_duplicates()`, `df`, `Series`).\n"
             "- Keep standard mathematical/statistical keywords clear (e.g. Mean, Median, Outliers, Skewness, Subgoal).\n"
-            "- Strictly preserve the Autonomy Level constraints above in whatever language you respond.\n\n"
+            "- Strictly preserve the Autonomy Level constraints above for students in whatever language you respond.\n\n"
         )
 
         return base
