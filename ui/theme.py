@@ -585,6 +585,11 @@ QTabBar::tab:hover:!selected {
     color: #E2E8F0;
 }
 
+QTabWidget#facultyTabs QTabBar::tab {
+    padding: 8px 14px;
+    font-size: 12px;
+}
+
 /* Tables & Table Views */
 QTableView, QTableWidget {
     background-color: #0A101D;
@@ -1426,6 +1431,11 @@ QTabBar::tab:selected {
     color: #4F46E5;
     border-color: #CBD5E1;
     border-bottom: 2px solid #4F46E5;
+}
+
+QTabWidget#facultyTabs QTabBar::tab {
+    padding: 8px 14px;
+    font-size: 12px;
 }
 
 QTabBar::tab:hover:!selected {

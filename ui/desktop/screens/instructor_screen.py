@@ -80,6 +80,9 @@ class InstructorScreen(QWidget):
         # Multi-Tab Analytics Container
         # -------------------------------------------------------------
         self.tabs = QTabWidget()
+        self.tabs.setObjectName("facultyTabs")
+        self.tabs.tabBar().setExpanding(False)
+        self.tabs.setUsesScrollButtons(True)
 
         # Tab 1: Student Roster & At-Risk Status
         tab_roster = QWidget()
@@ -102,16 +105,18 @@ class InstructorScreen(QWidget):
         self.roster_table.horizontalHeader().setSectionResizeMode(5, QHeaderView.ResizeToContents)
         self.roster_table.horizontalHeader().setSectionResizeMode(6, QHeaderView.ResizeToContents)
         r_layout.addWidget(self.roster_table)
-        self.tabs.addTab(tab_roster, "👥 Student Cohort Roster")
+        self.tabs.addTab(tab_roster, "👥 Cohort")
 
         # Tab 2: Class-Wide Skill Mastery (S1-S6)
         tab_skills_scroll = QScrollArea()
+        tab_skills_scroll.setObjectName("skillsScrollArea")
         tab_skills_scroll.setWidgetResizable(True)
         tab_skills_scroll.setFrameShape(QFrame.NoFrame)
-        tab_skills_scroll.setStyleSheet("background: transparent; border: none;")
+        tab_skills_scroll.setStyleSheet("QScrollArea#skillsScrollArea { background: transparent; border: none; }")
 
         tab_skills = QWidget()
-        tab_skills.setStyleSheet("background: transparent;")
+        tab_skills.setObjectName("skillsScrollBody")
+        tab_skills.setStyleSheet("QWidget#skillsScrollBody { background: transparent; }")
         sk_layout = QVBoxLayout(tab_skills)
         sk_layout.setContentsMargins(16, 16, 16, 16)
         sk_layout.setSpacing(14)
@@ -127,7 +132,7 @@ class InstructorScreen(QWidget):
         sk_layout.addStretch()
 
         tab_skills_scroll.setWidget(tab_skills)
-        self.tabs.addTab(tab_skills_scroll, "📊 Class Skill Mastery (S1–S6)")
+        self.tabs.addTab(tab_skills_scroll, "📊 Mastery")
 
         # Tab 3: Question Bank & Rubric Inspector
         tab_qb = QWidget()
@@ -158,7 +163,7 @@ class InstructorScreen(QWidget):
         self.qb_scroll.setWidget(self.qb_content)
         qb_layout.addWidget(self.qb_scroll)
 
-        self.tabs.addTab(tab_qb, "📝 Question Bank & Rubrics")
+        self.tabs.addTab(tab_qb, "📝 Questions")
 
         # Tab 4: Curriculum & Pedagogical Explanations (S1–S6)
         tab_curr = QWidget()
@@ -211,104 +216,159 @@ class InstructorScreen(QWidget):
 
         curr_layout.addWidget(self.modality_tabs, stretch=1)
         self.refresh_curriculum_view()
-        self.tabs.addTab(tab_curr, "📚 Curriculum & Explanations (S1–S6)")
+        self.tabs.addTab(tab_curr, "📚 Curriculum")
 
-        # Tab 5: Hybrid RAG Knowledge Base & Retrieval Diagnostics
+        # Tab 5: Hybrid RAG Knowledge Base & Retrieval Diagnostics (Scroll-safe, Zero Overlap)
+        tab_rag_scroll = QScrollArea()
+        tab_rag_scroll.setObjectName("ragScrollArea")
+        tab_rag_scroll.setWidgetResizable(True)
+        tab_rag_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        tab_rag_scroll.setFrameShape(QFrame.NoFrame)
+        tab_rag_scroll.setStyleSheet("QScrollArea#ragScrollArea { background: transparent; border: none; }")
+
         tab_rag = QWidget()
+        tab_rag.setObjectName("ragScrollBody")
+        tab_rag.setStyleSheet("QWidget#ragScrollBody { background: transparent; }")
         rag_layout = QVBoxLayout(tab_rag)
-        rag_layout.setContentsMargins(16, 16, 16, 16)
+        rag_layout.setContentsMargins(12, 12, 12, 12)
         rag_layout.setSpacing(12)
 
+        # Card 1: Index Telemetry & Benchmark Trigger
         rag_stats_card = QFrame()
-        rag_stats_card.setProperty("class", "subCard")
+        rag_stats_card.setProperty("class", "skillCardBox")
         rs_layout = QHBoxLayout(rag_stats_card)
         rs_layout.setContentsMargins(14, 10, 14, 10)
+        rs_layout.setSpacing(12)
+
         self.rag_stats_lbl = QLabel("🧠 Hybrid RAG Index: Loading...")
-        self.rag_stats_lbl.setStyleSheet("font-weight: 700; font-size: 13px;")
+        self.rag_stats_lbl.setWordWrap(True)
+        self.rag_stats_lbl.setMinimumWidth(120)
+        self.rag_stats_lbl.setStyleSheet("font-weight: 700; font-size: 12px; border: none; background: transparent;")
         rs_layout.addWidget(self.rag_stats_lbl, stretch=1)
 
-        self.rag_bench_btn = QPushButton("📊 Run S1–S6 Benchmark (MRR & Hit@3)")
+        self.rag_bench_btn = QPushButton("📊 Run Benchmark")
         self.rag_bench_btn.setProperty("class", "secondaryBtn")
+        self.rag_bench_btn.setFixedHeight(36)
+        self.rag_bench_btn.setFixedWidth(185)
+        self.rag_bench_btn.setToolTip("Evaluate Hybrid RAG Hit@3, MRR, and Skill Alignment Precision across S1-S6")
+        self.rag_bench_btn.setCursor(Qt.PointingHandCursor)
         self.rag_bench_btn.clicked.connect(self.handle_run_rag_benchmark)
         rs_layout.addWidget(self.rag_bench_btn)
         rag_layout.addWidget(rag_stats_card)
 
-        # Ingest Row: Upload Document or Quick Course Note
+        # Card 2: Ingest Course Material / Lecture Note
         ingest_card = QFrame()
-        ingest_card.setProperty("class", "subCard")
+        ingest_card.setProperty("class", "skillCardBox")
         ing_layout = QVBoxLayout(ingest_card)
-        ing_layout.setSpacing(8)
+        ing_layout.setContentsMargins(14, 12, 14, 12)
+        ing_layout.setSpacing(10)
+
         ing_top = QHBoxLayout()
-        ing_top.addWidget(QLabel("<b>Add Course Material / Lecture Note to RAG Index:</b>"))
+        ing_top.setSpacing(8)
+        ing_heading = QLabel("<b>Add Course Material / Notes:</b>")
+        ing_heading.setStyleSheet("border: none; background: transparent;")
+        ing_top.addWidget(ing_heading)
         ing_top.addStretch()
 
-        ing_top.addWidget(QLabel("Skill Tag:"))
+        skill_tag_lbl = QLabel("Skill:")
+        skill_tag_lbl.setStyleSheet("border: none; background: transparent; font-weight: 600;")
+        ing_top.addWidget(skill_tag_lbl)
+
         self.rag_skill_combo = QComboBox()
         self.rag_skill_combo.addItems(["GENERAL", "S1", "S2", "S3", "S4", "S5", "S6"])
-        self.rag_skill_combo.setFixedWidth(120)
+        self.rag_skill_combo.setFixedSize(115, 36)
         ing_top.addWidget(self.rag_skill_combo)
 
-        self.rag_upload_btn = QPushButton("📄 Upload File (.md / .txt / .csv)")
+        self.rag_upload_btn = QPushButton("📄 Upload File")
         self.rag_upload_btn.setProperty("class", "secondaryBtn")
+        self.rag_upload_btn.setFixedHeight(36)
+        self.rag_upload_btn.setFixedWidth(155)
+        self.rag_upload_btn.setToolTip("Upload .md, .txt, .csv, or .json document into RAG index")
+        self.rag_upload_btn.setCursor(Qt.PointingHandCursor)
         self.rag_upload_btn.clicked.connect(self.handle_upload_rag_file)
         ing_top.addWidget(self.rag_upload_btn)
         ing_layout.addLayout(ing_top)
 
         note_row = QHBoxLayout()
+        note_row.setSpacing(8)
         self.rag_note_title = QLineEdit()
-        self.rag_note_title.setPlaceholderText("Note title (e.g. Week 3 Outlier Policy)")
-        self.rag_note_title.setFixedWidth(220)
-        note_row.addWidget(self.rag_note_title)
+        self.rag_note_title.setPlaceholderText("Note title (e.g. Week 3 Policy)")
+        self.rag_note_title.setFixedHeight(38)
+        note_row.addWidget(self.rag_note_title, stretch=2)
 
         self.rag_note_body = QLineEdit()
-        self.rag_note_body.setPlaceholderText("Paste custom curriculum rule or rubric note to index...")
-        note_row.addWidget(self.rag_note_body, stretch=1)
+        self.rag_note_body.setPlaceholderText("Paste custom curriculum rule or rubric note...")
+        self.rag_note_body.setFixedHeight(38)
+        note_row.addWidget(self.rag_note_body, stretch=4)
 
         self.rag_add_note_btn = QPushButton("📥 Index Note")
         self.rag_add_note_btn.setProperty("class", "primaryBtn")
+        self.rag_add_note_btn.setFixedHeight(38)
+        self.rag_add_note_btn.setFixedWidth(155)
+        self.rag_add_note_btn.setCursor(Qt.PointingHandCursor)
         self.rag_add_note_btn.clicked.connect(self.handle_ingest_rag_note)
         note_row.addWidget(self.rag_add_note_btn)
         ing_layout.addLayout(note_row)
         rag_layout.addWidget(ingest_card)
 
-        # Live Hybrid Query Tester
-        test_row = QHBoxLayout()
-        test_row.addWidget(QLabel("<b>Test Hybrid Retrieval:</b>"))
+        # Card 3: Live Hybrid Query Tester
+        test_card = QFrame()
+        test_card.setProperty("class", "skillCardBox")
+        test_row = QHBoxLayout(test_card)
+        test_row.setContentsMargins(14, 10, 14, 10)
+        test_row.setSpacing(8)
+
+        test_lbl = QLabel("<b>Test RAG:</b>")
+        test_lbl.setStyleSheet("border: none; background: transparent;")
+        test_row.addWidget(test_lbl)
+
         self.rag_query_input = QLineEdit()
-        self.rag_query_input.setPlaceholderText("Ask any query (English or Roman Urdu, e.g. 'why median over mean' or 'duplicate leakage')...")
+        self.rag_query_input.setPlaceholderText("Ask any query (e.g. 'why median over mean' or 'duplicate leakage')...")
+        self.rag_query_input.setFixedHeight(38)
         test_row.addWidget(self.rag_query_input, stretch=1)
 
         self.rag_test_skill = QComboBox()
         self.rag_test_skill.addItems(["S1", "S2", "S3", "S4", "S5", "S6"])
-        self.rag_test_skill.setFixedWidth(90)
+        self.rag_test_skill.setFixedSize(90, 38)
         test_row.addWidget(self.rag_test_skill)
 
-        self.rag_search_btn = QPushButton("🔍 Inspect Top-K Chunks")
+        self.rag_search_btn = QPushButton("🔍 Search RAG")
         self.rag_search_btn.setProperty("class", "primaryBtn")
+        self.rag_search_btn.setFixedHeight(38)
+        self.rag_search_btn.setFixedWidth(155)
+        self.rag_search_btn.setCursor(Qt.PointingHandCursor)
         self.rag_search_btn.clicked.connect(self.handle_test_rag_retrieval)
         test_row.addWidget(self.rag_search_btn)
-        rag_layout.addLayout(test_row)
+        rag_layout.addWidget(test_card)
 
         # Split view: Indexed Documents Table + Retrieved Chunks / Benchmark Output
         rag_split_row = QHBoxLayout()
+        rag_split_row.setSpacing(12)
 
         self.rag_docs_table = QTableWidget()
         self.rag_docs_table.setColumnCount(4)
         self.rag_docs_table.setHorizontalHeaderLabels(["Document Title", "Type", "Skill", "Chunks"])
         self.rag_docs_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        self.rag_docs_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        self.rag_docs_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
+        self.rag_docs_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeToContents)
+        self.rag_docs_table.verticalHeader().setDefaultSectionSize(34)
         self.rag_docs_table.setAlternatingRowColors(True)
         self.rag_docs_table.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.rag_docs_table.setMinimumHeight(230)
         rag_split_row.addWidget(self.rag_docs_table, stretch=1)
 
         self.rag_output_view = QTextEdit()
         self.rag_output_view.setReadOnly(True)
-        self.rag_output_view.setStyleSheet("font-size: 12px; line-height: 1.45; padding: 10px;")
-        self.rag_output_view.setPlaceholderText("Click 'Inspect Top-K Chunks' or 'Run S1–S6 Benchmark' to inspect BM25, Dense Cosine, and RRF scores...")
+        self.rag_output_view.setMinimumHeight(230)
+        self.rag_output_view.setStyleSheet("font-size: 12px; line-height: 1.45; padding: 12px;")
+        self.rag_output_view.setPlaceholderText("Click 'Search RAG' or 'Run Benchmark' to inspect BM25, Dense Cosine, and RRF scores...")
         rag_split_row.addWidget(self.rag_output_view, stretch=1)
 
         rag_layout.addLayout(rag_split_row, stretch=1)
+        tab_rag_scroll.setWidget(tab_rag)
         self.refresh_rag_view()
-        self.tabs.addTab(tab_rag, "🧠 RAG Knowledge & Diagnostics")
+        self.tabs.addTab(tab_rag_scroll, "🧠 RAG & Docs")
 
         main_layout.addWidget(self.tabs, stretch=1)
 
