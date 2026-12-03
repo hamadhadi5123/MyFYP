@@ -1,6 +1,6 @@
 # Chapter 5: Technical Implementation & Development
 
-**Degree Program:** BS Computer Science / Software Engineering  
+**Degree Program:** BS Computer Science  
 **Institution:** Riphah School of Computing & Innovation, Riphah International University, Lahore  
 **Project Title:** DataMind — Capability-Preserving AI Co-Pilot for Educational Data Science  
 **Project Team:** Muhammad Hamad Asghar, Muhammad Aftab Asghar  

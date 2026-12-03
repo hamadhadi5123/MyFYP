@@ -204,7 +204,7 @@ DataMind includes an automated experimental pipeline for empirical learning eval
 
 ## 📜 Academic Integrity & Citation
 
-This project is submitted in partial fulfillment of the requirements for the degree of **Bachelor of Science in Computer Science / Software Engineering** at **Riphah International University, Lahore**.
+This project is submitted in partial fulfillment of the requirements for the degree of **Bachelor of Science in Computer Science** at **Riphah International University, Lahore**.
 
 ```bibtex
 @misc{asghar2026datamind,
