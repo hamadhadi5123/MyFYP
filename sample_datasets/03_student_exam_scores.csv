@@ -1,0 +1,12 @@
+RollNo,StudentName,Section,QuizScore,MidtermScore,AttendancePct
+CS-001,Zain Ali,CS-A,18.0,74.0,92.5
+CS-002,Hira Khan,CS-B,15.5,68.0,85.0
+CS-003,Moiz Ahmed,CS-A,,81.0,96.0
+CS-004,Laiba Tariq,CS-C,19.0,88.0,94.0
+CS-002,Hira Khan,CS-B,15.5,68.0,85.0
+CS-005,Haris Rauf,CS-C,12.0,999.0,78.0
+CS-006,Areeba Noor,CS-B,,71.5,88.5
+CS-007,Umer Gul,CS-A,16.5,79.0,90.0
+CS-008,Minal Khan,CS-C,14.0,,82.0
+CS-009,Taha Siddiqui,CS-B,17.0,76.0,91.0
+CS-010,Esha Fatima,CS-A,19.5,91.0,98.0

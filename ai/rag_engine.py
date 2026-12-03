@@ -940,7 +940,7 @@ class HybridRAGEngine:
             r_bm25 = 1.0 / (rrf_k + bm25_rank[idx] + 1.0)
             r_dense = 1.15 / (rrf_k + dense_rank[idx] + 1.0)
 
-            # Metadata skill affinity boost & live empirical boost
+            # Metadata skill affinity boost, live empirical boost & teacher material priority
             c_skill = (item.get("skill_code") or "GENERAL").upper()
             src_type = item.get("source_type", "")
             skill_boost = 0.0
@@ -950,8 +950,8 @@ class HybridRAGEngine:
                 skill_boost = 0.032
             elif c_skill == "GENERAL":
                 skill_boost = 0.008
-            elif src_type == "teacher_doc":
-                skill_boost = 0.012
+            if src_type == "teacher_doc" and (c_skill == clean_skill or c_skill == "GENERAL"):
+                skill_boost += 0.012
 
             # Bonus when exact active task target column appears in chunk
             target_col = (task_context or {}).get("target_column")

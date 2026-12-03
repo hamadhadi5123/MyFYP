@@ -984,7 +984,13 @@ class AppService:
             dup_cols = [c for c in cols if df[c].duplicated().any()]
             target_col = (dup_cols or categorical_cols or cols)[0]
         elif clean_code == "S3":
-            target_col = (categorical_cols or cols)[0]
+            # Prefer currency / formatted numeric string columns over IDs or names
+            fmt_str_cols = [
+                c for c in categorical_cols
+                if not any(tok in c.lower() for tok in ("id", "name", "email"))
+                and df[c].dropna().astype(str).str.contains(r"[\$€£0-9]", regex=True).any()
+            ]
+            target_col = (fmt_str_cols or categorical_cols or cols)[0]
         else:
             target_col = preferred_numeric[0]
 
@@ -994,8 +1000,17 @@ class AppService:
             group_col = "Category"
         else:
             other_cats = [c for c in categorical_cols if c != target_col]
+            semantic_cats = [
+                c for c in other_cats
+                if not any(tok in c.lower() for tok in ("id", "name", "email", "roll"))
+                and 2 <= int(df[c].nunique(dropna=True)) < len(df)
+            ]
+            ranked_cats = sorted(
+                semantic_cats,
+                key=lambda c: int(df[c].nunique(dropna=True)),
+            ) if semantic_cats else []
             other_any = [c for c in cols if c != target_col]
-            group_col = (other_cats or other_any or [target_col])[0]
+            group_col = (ranked_cats or other_cats or other_any or [target_col])[0]
 
         return target_col, group_col
 

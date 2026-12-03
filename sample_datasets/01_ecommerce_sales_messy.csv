@@ -1,0 +1,17 @@
+OrderID,CustomerName,Region,UnitPriceText,Quantity,OrderAmount,DiscountRate
+ORD-101,Ali Raza,Lahore,$45.50,2,91.00,0.05
+ORD-102,Ayesha Tariq,Karachi,$120.00,3,360.00,0.10
+ORD-103,Usman Tariq,Islamabad,$85.00,1,,0.05
+ORD-104,Hina Malik,Lahore,$250.00,4,1000.00,0.15
+ORD-105,Bilal Ahmed,Karachi,$60.00,2,120.00,0.00
+ORD-102,Ayesha Tariq,Karachi,$120.00,3,360.00,0.10
+ORD-106,Zainab Noor,Islamabad,$310.00,5,1550.00,0.20
+ORD-107,Hamza Butt,Lahore,$15.00,,45.00,0.00
+ORD-108,Fatima Zahra,Karachi,$500.00,2,,0.10
+ORD-109,Saad Mehmood,Lahore,$999.99,1,95000.00,0.25
+ORD-110,Mariam Khan,Islamabad,$75.00,6,450.00,0.12
+ORD-105,Bilal Ahmed,Karachi,$60.00,2,120.00,0.00
+ORD-111,Danish Iqbal,Lahore,$180.00,2,,0.08
+ORD-112,Sana Javed,Karachi,$90.00,4,360.00,0.05
+ORD-113,Omar Farooq,Islamabad,$42.00,5,210.00,0.05
+ORD-114,Nida Yasir,Lahore,$150.00,3,450.00,0.10

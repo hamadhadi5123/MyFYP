@@ -1,0 +1,12 @@
+PatientID,PatientName,Department,ContactEmail,HospitalBill,Age,DaysAdmitted
+P-201,Kamran Akmal,Cardiology,kamran.test@clinic-demo.org,14500.0,52,4
+P-202,Sadia Imran,Neurology,sadia.test@clinic-demo.org,28900.0,41,6
+P-203,Tariq Aziz,Orthopedics,tariq.test@clinic-demo.org,,35,3
+P-204,Amna Bibi,Cardiology,amna.test@clinic-demo.org,19200.0,60,5
+P-202,Sadia Imran,Neurology,sadia.test@clinic-demo.org,28900.0,41,6
+P-205,Faisal Qureshi,Orthopedics,faisal.test@clinic-demo.org,480000.0,47,18
+P-206,Maham Raza,Neurology,maham.test@clinic-demo.org,,29,2
+P-207,Waseem Shah,Cardiology,waseem.test@clinic-demo.org,16800.0,55,4
+P-208,Kiran Naz,Orthopedics,kiran.test@clinic-demo.org,11400.0,33,2
+P-209,Noman Ejaz,Neurology,noman.test@clinic-demo.org,22400.0,,5
+P-210,Rabia Sultan,Cardiology,rabia.test@clinic-demo.org,17600.0,49,3
