@@ -362,5 +362,3 @@ def validate_ai_response(
 
     return cleaned_text, warning
 
-    return cleaned_text, warning
-

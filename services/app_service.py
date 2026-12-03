@@ -740,18 +740,24 @@ class AppService:
                 "latency_ms": 0,
             }
 
-        # Sync active task & dataset context to selected skill (unless user explicitly uploaded/selected a dataset)
+        # Sync active task & dataset context to selected skill (ground in custom CSV columns when uploaded)
         has_custom_dataset = bool(self.active_dataset_meta and self.active_dataset_meta.get("id"))
-        if not has_custom_dataset:
-            task = self.get_current_task(clean_skill)
+        if has_custom_dataset:
+            df, _ = self.get_active_dataset()
+            t_col, g_col = self._resolve_df_columns_for_skill(df, clean_skill)
+            ds_name = self.active_dataset_meta.get("name", "Uploaded Dataset")
+            task = {
+                "probe_id": f"custom_{self.active_dataset_meta.get('id')}_{clean_skill}",
+                "skill_code": clean_skill,
+                "title": f"{skill_info.get('name', clean_skill)} on {ds_name}",
+                "target_column": t_col,
+                "group_column": g_col,
+                "instruction": f"Analyze `{clean_skill}` on dataset `{ds_name}` focusing on column `{t_col}`.",
+            }
         else:
-            if self.active_probe and self.active_probe.get("skill_code") == clean_skill:
-                task = self.active_probe
-            else:
-                task = ProbeGenerator.generate_probe(clean_skill)
+            task = self.get_current_task(clean_skill)
+            df, _ = self.get_active_dataset()
 
-        # Layer 2: Dataset Grounding Context
-        df, _ = self.get_active_dataset()
         df_context = DatasetContext.generate_context_prompt(df) if df is not None else ""
         df_sig = DatasetContext.compute_signature(df) if df is not None else "no_df"
 
@@ -800,16 +806,20 @@ class AppService:
         )
         rag_sig = f"{df_sig}_r{rag_res.metrics.get('total_indexed_chunks', 0)}"
 
-        # Layer 6: Explanation Cache Check
-        cached_resp = ExplanationCache.get(
-            clean_skill,
-            modality,
-            rag_sig,
-            query=clean_prompt,
-            autonomy_level=level,
-            user_role=user_role,
+        # Layer 6: Explanation Cache Check (skip when reviewing student_code to avoid stale reviews)
+        cached_resp = (
+            ExplanationCache.get(
+                clean_skill,
+                modality,
+                rag_sig,
+                query=clean_prompt,
+                autonomy_level=level,
+                user_role=user_role,
+            )
+            if not student_code
+            else None
         )
-        if cached_resp and level in (0, 1):
+        if cached_resp and level in (0, 1) and not student_code:
             latency = int((time.time() - start_t) * 1000)
             return {
                 "response": cached_resp,
@@ -903,8 +913,8 @@ class AppService:
         # Layer 5: Output PII Guardrail Redaction
         _, sanitized_text, _ = GuardrailPipeline.redact_output(final_text)
 
-        # Layer 6: Cache Update if passed
-        if not leak_detected and not fallback_used:
+        # Layer 6: Cache Update if passed (only cache concept/explanation responses without student code)
+        if not leak_detected and not fallback_used and not student_code:
             ExplanationCache.set(
                 clean_skill,
                 modality,
@@ -942,6 +952,53 @@ class AppService:
             "rag_metrics": rag_res.metrics,
         }
 
+    @staticmethod
+    def _resolve_df_columns_for_skill(
+        df: Optional[pd.DataFrame],
+        skill_code: str,
+        task_context: Optional[Dict[str, Any]] = None,
+    ) -> Tuple[str, str]:
+        """Resolve real (target_col, group_col) present in df to guarantee zero column hallucination."""
+        clean_code = (skill_code or "S1").split(":")[0].strip().upper()
+        if df is None or df.empty or len(df.columns) == 0:
+            t = (task_context or {}).get("target_column") or "Feature"
+            g = (task_context or {}).get("group_column") or "Category"
+            return str(t), str(g)
+
+        cols = [str(c) for c in df.columns]
+        numeric_cols = [c for c in cols if pd.api.types.is_numeric_dtype(df[c])]
+        non_id_numeric = [c for c in numeric_cols if not c.lower().endswith("id") and c.lower() != "id"]
+        preferred_numeric = non_id_numeric or numeric_cols or cols
+        categorical_cols = [c for c in cols if not pd.api.types.is_numeric_dtype(df[c])]
+
+        ctx_target = (task_context or {}).get("target_column")
+        ctx_group = (task_context or {}).get("group_column")
+
+        if ctx_target and str(ctx_target) in cols:
+            target_col = str(ctx_target)
+        elif clean_code == "S1":
+            null_cols = [c for c in cols if int(df[c].isna().sum()) > 0]
+            null_num = [c for c in null_cols if c in numeric_cols]
+            target_col = (null_num or null_cols or preferred_numeric)[0]
+        elif clean_code == "S2":
+            dup_cols = [c for c in cols if df[c].duplicated().any()]
+            target_col = (dup_cols or categorical_cols or cols)[0]
+        elif clean_code == "S3":
+            target_col = (categorical_cols or cols)[0]
+        else:
+            target_col = preferred_numeric[0]
+
+        if ctx_group and str(ctx_group) in cols and str(ctx_group) != target_col:
+            group_col = str(ctx_group)
+        elif "Category" in cols and target_col != "Category":
+            group_col = "Category"
+        else:
+            other_cats = [c for c in categorical_cols if c != target_col]
+            other_any = [c for c in cols if c != target_col]
+            group_col = (other_cats or other_any or [target_col])[0]
+
+        return target_col, group_col
+
     def _generate_pedagogical_fallback(
         self,
         skill_code: str,
@@ -958,14 +1015,8 @@ class AppService:
         skill_info = SKILL_MAP.get(clean_code, SKILL_MAP["S1"])
         skill_name = skill_info["name"]
 
-        # Resolve real target column from task or active DataFrame
-        col = None
-        if task_context and task_context.get("target_column"):
-            col = task_context["target_column"]
-        elif df is not None and len(df.columns) > 0:
-            col = str(df.columns[0])
-        else:
-            col = "Feature"
+        # Resolve real target and grouping columns strictly from active task / DataFrame
+        col, group_col = self._resolve_df_columns_for_skill(df, clean_code, task_context=task_context)
 
         skill_specs = {
             "S1": {
@@ -1018,17 +1069,17 @@ class AppService:
             },
             "S4": {
                 "en_subgoals": (
-                    f"1. **Subgoal A:** Identify the grouping key (`Category`) and target numeric column (`{col}`).\n"
-                    f"2. **Subgoal B:** Split observations with `df.groupby('Category')['{col}']`.\n"
+                    f"1. **Subgoal A:** Identify the grouping key (`{group_col}`) and target numeric column (`{col}`).\n"
+                    f"2. **Subgoal B:** Split observations with `df.groupby('{group_col}')['{col}']`.\n"
                     f"3. **Subgoal C:** Apply `.mean()` and round the requested segment to 2 decimal places."
                 ),
                 "ru_subgoals": (
-                    f"1. **Subgoal A:** Grouping column (`Category`) aur numeric metric (`{col}`) select karein.\n"
-                    f"2. **Subgoal B:** `df.groupby('Category')['{col}']` se groups banayein.\n"
+                    f"1. **Subgoal A:** Grouping column (`{group_col}`) aur numeric metric (`{col}`) select karein.\n"
+                    f"2. **Subgoal B:** `df.groupby('{group_col}')['{col}']` se groups banayein.\n"
                     f"3. **Subgoal C:** `.mean()` apply kar ke required segment ki value nikaalein."
                 ),
-                "skeleton": f"result = round(df.___('Category')['{col}'].mean()[target_cat], 2)",
-                "solution": (task_context or {}).get("reference_solution") or f"result = round(df.groupby('Category')['{col}'].mean().iloc[0], 2)",
+                "skeleton": f"result = round(df.___('{group_col}')['{col}'].mean()[target_cat], 2)",
+                "solution": (task_context or {}).get("reference_solution") or f"result = round(df.groupby('{group_col}')['{col}'].mean().iloc[0], 2)",
                 "note_en": "`groupby()` implements split-apply-combine so category-level patterns aren't masked by global averages.",
                 "note_ru": "`groupby()` har category ka alag aggregate nikaalta hai taake segment differences chhupein nahi.",
             },
