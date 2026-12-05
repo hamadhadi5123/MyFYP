@@ -34,4 +34,4 @@ jobs:
 
       - name: Run Test Battery (Pytest)
         run: |
-          pytest -v --tb=short tests/test_desktop_ui.py tests/test_study_protocols.py tests/test_assessments.py tests/test_role_management.py tests/test_otp_service.py
+          pytest -v --tb=short tests/test_desktop_ui.py tests/test_streamlit_web.py tests/test_study_protocols.py tests/test_assessments.py tests/test_role_management.py tests/test_otp_service.py tests/test_auth.py tests/test_dataset_upload.py

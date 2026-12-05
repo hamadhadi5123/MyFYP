@@ -44,6 +44,7 @@ build/
 
 # Test screenshots and scratch scripts
 *.png
+!assets/*.png
 scratch/
 logs/
 *.log
