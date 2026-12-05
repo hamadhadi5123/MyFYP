@@ -16,7 +16,7 @@ from PySide6.QtCore import Qt, QSize
 from PySide6.QtGui import QColor
 from services.app_service import AppService
 from ui.pages.assessments import get_questions_for_phase
-from ui.theme import get_palette
+from ui.theme import get_palette, clear_layout
 from ui.icons import get_icon, get_pixmap
 
 
@@ -381,10 +381,7 @@ class InstructorScreen(QWidget):
             logging.getLogger(__name__).warning("Error refreshing instructor screen: %s", ex)
 
     def _render_skills_grid(self, skills: list):
-        for i in reversed(range(self.skills_grid.count())):
-            widget = self.skills_grid.itemAt(i).widget()
-            if widget:
-                widget.setParent(None)
+        clear_layout(self.skills_grid)
 
         for idx, sk in enumerate(skills):
             row = idx // 2
@@ -422,10 +419,7 @@ class InstructorScreen(QWidget):
 
     def refresh_question_bank_view(self):
         """Render diagnostic assessment questions and rubric criteria for selected phase."""
-        for i in reversed(range(self.qb_scroll_layout.count())):
-            widget = self.qb_scroll_layout.itemAt(i).widget()
-            if widget:
-                widget.setParent(None)
+        clear_layout(self.qb_scroll_layout)
 
         phase_name = self.form_combo.currentText()
         questions = get_questions_for_phase(phase_name)

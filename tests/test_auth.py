@@ -64,7 +64,7 @@ def test_registration_success(auth_service):
     settings = settings_repo.get_by_user_id(user_id)
     assert settings is not None
     assert settings["theme"] == config.DEFAULT_THEME
-    assert settings["autonomy_level"] == 2
+    assert settings["autonomy_level"] == config.DEFAULT_AUTONOMY_LEVEL
 
 
 def test_registration_validation_errors(auth_service):

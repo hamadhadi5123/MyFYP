@@ -43,6 +43,7 @@ RUN pip install --no-cache-dir --default-timeout=120 --upgrade pip && \
 
 # Copy full application modules & sample test datasets (zero local DB or secrets via .dockerignore)
 COPY config.py conftest.py pytest.ini main.py main_desktop.py app.py README.md ./
+COPY .streamlit/ .streamlit/
 COPY ai/ ai/
 COPY analytics/ analytics/
 COPY assets/ assets/
@@ -60,6 +61,6 @@ COPY ui/ ui/
 RUN mkdir -p /app/data/uploads /app/data/temporary /app/exports /app/logs && \
     python -m compileall -q ai core database learner services ui
 
-EXPOSE 8501
+EXPOSE 8502
 
 CMD ["pytest", "-p", "no:cacheprovider", "-v", "--tb=short", "tests/"]

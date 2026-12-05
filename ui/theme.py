@@ -1093,3 +1093,19 @@ def get_stylesheet(theme_name: str = "light") -> str:
     if (theme_name or "").strip().lower() == "dark":
         return DARK_THEME_QSS
     return LIGHT_THEME_QSS
+
+
+def clear_layout(layout) -> None:
+    """Safely detach and schedule deletion of all widgets/sub-layouts in a Qt layout."""
+    while layout.count():
+        item = layout.takeAt(0)
+        if item is None:
+            continue
+        widget = item.widget()
+        if widget is not None:
+            widget.hide()
+            widget.deleteLater()
+        else:
+            child_layout = item.layout()
+            if child_layout is not None:
+                clear_layout(child_layout)

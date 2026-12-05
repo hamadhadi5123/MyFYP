@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt
 import pyqtgraph as pg
 from services.app_service import AppService
-from ui.theme import get_palette
+from ui.theme import get_palette, clear_layout
 
 
 class ProgressScreen(QWidget):
@@ -165,10 +165,7 @@ class ProgressScreen(QWidget):
             symbolSize=8
         )
 
-        for i in reversed(range(self.skills_grid.count())):
-            w = self.skills_grid.itemAt(i).widget()
-            if w:
-                w.setParent(None)
+        clear_layout(self.skills_grid)
 
         all_dials = self.service.get_all_skills_dial()
         for idx, d in enumerate(all_dials):

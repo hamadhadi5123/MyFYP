@@ -138,7 +138,11 @@ def render_admin_portal(service: AppService) -> None:
                     st.error(msg)
 
     with t_traces:
-        traces = TraceLogger.get_recent_traces(limit=25)
+        conn = service.get_connection()
+        try:
+            traces = TraceLogger.get_recent_traces(limit=25, conn=conn)
+        finally:
+            service._close_conn_if_needed(conn)
         if traces:
             st.dataframe(pd.DataFrame(traces), use_container_width=True)
         else:

@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import Qt, Signal, QSize
 from services.app_service import AppService
-from ui.theme import get_palette
+from ui.theme import get_palette, clear_layout
 from ui.icons import get_icon, get_pixmap
 
 
@@ -164,11 +164,8 @@ class DashboardScreen(QWidget):
         self.welcome_lbl.setText(f"Welcome back, {name}")
         self.arm_lbl.setText(f"Study Group: {arm} Arm  •  Target: Maximize Self-Reliance")
 
-        # Clear and repopulate skills grid
-        for i in reversed(range(self.skills_grid.count())):
-            widget = self.skills_grid.itemAt(i).widget()
-            if widget:
-                widget.setParent(None)
+        # Clear and repopulate skills grid safely
+        clear_layout(self.skills_grid)
 
         all_dials = self.service.get_all_skills_dial()
         for idx, d in enumerate(all_dials):

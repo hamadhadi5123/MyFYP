@@ -15,6 +15,29 @@ class TraceLogger:
     """Manages audit logging and telemetry queries for LLM observability."""
 
     @staticmethod
+    def _ensure_table(conn: sqlite3.Connection) -> None:
+        """Create llm_traces table lazily on fresh databases."""
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS llm_traces (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ts REAL NOT NULL,
+                user_id INTEGER,
+                level INTEGER NOT NULL,
+                model TEXT NOT NULL,
+                prompt_hash TEXT NOT NULL,
+                tokens_in INTEGER DEFAULT 0,
+                tokens_out INTEGER DEFAULT 0,
+                latency_ms INTEGER DEFAULT 0,
+                leak_detected INTEGER DEFAULT 0,
+                regenerated INTEGER DEFAULT 0,
+                fallback_used INTEGER DEFAULT 0,
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            """
+        )
+
+    @staticmethod
     def compute_hash(text: str) -> str:
         """Return truncated SHA-256 hash of a prompt string."""
         return hashlib.sha256(text.encode("utf-8", errors="ignore")).hexdigest()[:16]
@@ -47,6 +70,7 @@ class TraceLogger:
 
         try:
             with conn:
+                cls._ensure_table(conn)
                 cursor = conn.cursor()
                 cursor.execute(
                     """
@@ -86,6 +110,7 @@ class TraceLogger:
             should_close = True
 
         try:
+            cls._ensure_table(conn)
             cursor = conn.cursor()
             cursor.execute(
                 """
@@ -115,6 +140,7 @@ class TraceLogger:
             should_close = True
 
         try:
+            cls._ensure_table(conn)
             cursor = conn.cursor()
             cursor.execute(
                 """

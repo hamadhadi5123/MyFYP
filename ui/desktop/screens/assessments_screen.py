@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import Qt, QSize
 from services.app_service import AppService
-from ui.theme import get_palette
+from ui.theme import get_palette, clear_layout
 from ui.icons import get_icon
 
 
@@ -145,10 +145,7 @@ class AssessmentsScreen(QWidget):
         pal = get_palette()
         self.button_groups.clear()
         self.why_edits.clear()
-        for i in reversed(range(self.questions_layout.count())):
-            w = self.questions_layout.itemAt(i).widget()
-            if w:
-                w.setParent(None)
+        clear_layout(self.questions_layout)
 
         questions = ASSESSMENT_QUESTIONS.get(form_name, [])
         for q in questions:
