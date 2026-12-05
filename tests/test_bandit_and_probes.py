@@ -96,6 +96,44 @@ def test_probe_generator_s1_through_s6():
             df=probe["df"],
             expected_scalar=probe.get("expected_scalar"),
             target_column=probe.get("target_column"),
+            validation_spec=probe.get("validation_spec"),
         )
         assert run_res.success is True, f"Reference solution for {skill} failed: {run_res.error}"
-        assert run_res.is_correct is True, f"Reference solution for {skill} did not match expected ground truth!"
+        assert run_res.is_correct is True, f"Reference solution for {skill} did not verify: {run_res.error}"
+
+
+def test_probe_difficulty_tiers_and_rotation():
+    """All 3 progressive tiers (S1-S6) verify with strict specs and rotate variants without repeats."""
+    for skill in ["S1", "S2", "S3", "S4", "S5", "S6"]:
+        for difficulty in (1, 2, 3):
+            probe = ProbeGenerator.generate_probe(skill, difficulty=difficulty)
+            assert probe["difficulty"] == difficulty
+            assert probe["skill_code"] == skill
+            assert "validation_spec" in probe
+
+            ref_res = UserCodeRunner.evaluate_code(
+                code_str=probe["reference_solution"],
+                df=probe["df"],
+                expected_scalar=probe.get("expected_scalar"),
+                target_column=probe.get("target_column"),
+                validation_spec=probe.get("validation_spec"),
+            )
+            assert ref_res.success is True and ref_res.is_correct is True, (
+                f"{skill} D{difficulty} ref failed: {ref_res.error}"
+            )
+
+            # Trivial no-op / wrong code must NOT pass strict verification
+            noop_res = UserCodeRunner.evaluate_code(
+                code_str="x = 1",
+                df=probe["df"],
+                expected_scalar=probe.get("expected_scalar"),
+                target_column=probe.get("target_column"),
+                validation_spec=probe.get("validation_spec"),
+            )
+            assert noop_res.is_correct is False, f"{skill} D{difficulty} falsely accepted no-op code"
+
+    # Anti-repeat: second generation excluding the first variant must return a distinct variant
+    p1 = ProbeGenerator.generate_probe("S2", difficulty=1)
+    p2 = ProbeGenerator.generate_probe("S2", difficulty=1, exclude_variants=[p1["variant_key"]])
+    assert p2["variant_key"] != p1["variant_key"]
+    assert p2["probe_id"] != p1["probe_id"]

@@ -5,7 +5,7 @@ Enforces structural pedagogical contracts, anti-leak constraints,
 modality framing, and dataset grounding.
 """
 
-from typing import Dict, Any, Optional
+from typing import Dict, Any, Optional, List
 
 
 LEVEL_PROMPTS = {
@@ -117,6 +117,8 @@ class PromptBuilder:
         task_context: Optional[Dict[str, Any]] = None,
         user_role: str = "student",
         rag_context: str = "",
+        query_mode: str = "workspace_task",
+        paper_skills: Optional[List[str]] = None,
     ) -> str:
         clean_code = (skill_code or "S1").split(":")[0].strip().upper()
         meta = CANONICAL_SKILL_META.get(clean_code, {})
@@ -128,14 +130,47 @@ class PromptBuilder:
             "Your fundamental thesis: Success = 'You need me less, not more.'\n\n"
         )
 
-        base += (
-            f"ACTIVE TARGET SKILL:\n"
-            f"- Code: {clean_code}\n"
-            f"- Skill Name: {resolved_name}\n"
-        )
-        if resolved_focus:
-            base += f"- Core Scope: {resolved_focus}\n"
-        base += "\n"
+        role_clean = (user_role or "student").strip().lower()
+        is_educator = role_clean in ("instructor", "admin")
+
+        if query_mode == "paper_generation" and is_educator:
+            skills_list = paper_skills or ["S1", "S2", "S3", "S4", "S5", "S6"]
+            skills_desc = "\n".join(
+                f"- {sk}: {CANONICAL_SKILL_META[sk]['name']} - {CANONICAL_SKILL_META[sk]['focus']}"
+                for sk in skills_list
+                if sk in CANONICAL_SKILL_META
+            )
+            base += (
+                "USER ROLE: INSTRUCTOR / FACULTY PAPER ARCHITECT\n"
+                "- Construct a structured Quiz / Exam Paper with Answer Key and Grading Rubric strictly covering:\n"
+                f"{skills_desc}\n"
+                "- Focus SOLELY on building the requested assessment paper. Do NOT digress into an unrelated right-side exercise.\n"
+                "- Ground every coding and statistical question strictly in standard Python/Pandas and retrieved curriculum evidence.\n\n"
+            )
+        elif query_mode == "skill_topic":
+            base += (
+                f"USER-REQUESTED TOPIC FOCUS (PRIORITY OVER RIGHT-SIDE PANEL):\n"
+                f"- Code: {clean_code}\n"
+                f"- Skill Name: {resolved_name}\n"
+            )
+            if resolved_focus:
+                base += f"- Core Scope: {resolved_focus}\n"
+            base += "\n"
+        elif query_mode in ("general_concept", "dataset_fact"):
+            base += (
+                "QUERY-FIRST RESPONSE MODE:\n"
+                "- Answer the user's exact question directly and accurately.\n"
+                "- Do NOT redirect or hijack your answer onto an unrelated right-side workspace coding exercise unless specifically asked.\n\n"
+            )
+        else:
+            base += (
+                f"ACTIVE TARGET SKILL:\n"
+                f"- Code: {clean_code}\n"
+                f"- Skill Name: {resolved_name}\n"
+            )
+            if resolved_focus:
+                base += f"- Core Scope: {resolved_focus}\n"
+            base += "\n"
 
         if task_context:
             t_title = task_context.get("title", "")
@@ -151,36 +186,53 @@ class PromptBuilder:
             base += "\n"
 
         role_clean = (user_role or "student").strip().lower()
-        if role_clean in ("instructor", "admin"):
-            base += (
-                "USER ROLE: INSTRUCTOR / FACULTY MODE (LEVEL: 0 — FULL PEDAGOGICAL REFERENCE)\n"
-                "- You are speaking with an Instructor / Faculty Member reviewing or teaching this skill.\n"
-                "- Answer directly, accurately, and concisely about the ACTIVE TARGET SKILL above, its statistical theory, rubric rationale, common student misconceptions, or reference implementation.\n"
-                "- Do NOT treat the instructor as a novice student or claim they submitted student homework unless they explicitly ask you to review student code.\n\n"
-            )
-        else:
-            base += "You MUST strictly adhere to the Wood, Bruner & Ross (1976) scaffolding level below.\n\n"
-            level_text = LEVEL_PROMPTS.get(autonomy_level, LEVEL_PROMPTS[2])
-            base += f"{level_text}\n\n"
+        if query_mode != "paper_generation":
+            if role_clean in ("instructor", "admin"):
+                topic_ref = "the topic and question asked" if query_mode != "workspace_task" else "the ACTIVE TARGET SKILL above"
+                base += (
+                    "USER ROLE: INSTRUCTOR / FACULTY MODE (LEVEL: 0 — FULL PEDAGOGICAL REFERENCE)\n"
+                    "- You are speaking with an Instructor / Faculty Member reviewing or teaching.\n"
+                    f"- Answer directly, accurately, and concisely about {topic_ref}, its statistical theory, rubric rationale, common student misconceptions, or reference implementation.\n"
+                    "- Do NOT treat the instructor as a novice student or claim they submitted student homework unless they explicitly ask you to review student code.\n\n"
+                )
+            else:
+                base += "You MUST strictly adhere to the Wood, Bruner & Ross (1976) scaffolding level below.\n\n"
+                level_text = LEVEL_PROMPTS.get(autonomy_level, LEVEL_PROMPTS[2])
+                base += f"{level_text}\n\n"
 
-        if modality and modality.lower() in MODALITY_INSTRUCTIONS:
-            base += f"{MODALITY_INSTRUCTIONS[modality.lower()]}\n\n"
+            if modality and modality.lower() in MODALITY_INSTRUCTIONS:
+                base += f"{MODALITY_INSTRUCTIONS[modality.lower()]}\n\n"
 
-        if dataset_summary:
+        if dataset_summary and query_mode != "paper_generation":
             base += f"{dataset_summary}\n\n"
 
         if rag_context:
             base += f"{rag_context}\n\n"
 
+        if query_mode in ("general_concept", "dataset_fact", "skill_topic"):
+            rule_one = (
+                "1. QUERY-FIRST RELEVANCE: Answer the user's ACTUAL question cleanly and directly. "
+                "NEVER derail or force the reply onto an unrelated right-side workspace problem unless explicitly asked."
+            )
+        elif query_mode == "paper_generation":
+            rule_one = (
+                "1. CURRICULUM ALIGNMENT: Build assessment items strictly within the requested canonical skills without inventing fake citations or non-existent datasets."
+            )
+        else:
+            rule_one = (
+                "1. SKILL ALIGNMENT: Anchor EVERY response strictly to the ACTIVE TARGET SKILL above "
+                f"({clean_code}: {resolved_name}). NEVER answer about a different skill (e.g., do NOT explain missing-value `Age` imputation if {clean_code} is selected) unless the user explicitly asks about another topic."
+            )
+
         base += (
             "STRICT ANTI-HALLUCINATION & GROUNDING DIRECTIVES (MANDATORY):\n"
-            "1. SKILL ALIGNMENT: Anchor EVERY response strictly to the ACTIVE TARGET SKILL above "
-            f"({clean_code}: {resolved_name}). NEVER answer about a different skill (e.g., do NOT explain missing-value `Age` imputation if {clean_code} is selected) unless the user explicitly asks about another topic.\n"
-            "2. ZERO FABRICATION: ONLY cite dataset dimensions, column names, dtypes, missing counts, min/max/median values, and sample rows that literally appear in `Active Dataset Grounding Context` or `ACTIVE WORKSPACE TASK`. "
+            f"{rule_one}\n"
+            "2. ZERO FABRICATION: ONLY cite dataset dimensions, column names, dtypes, missing counts, min/max/median values, and sample rows that literally appear in `Active Dataset Grounding Context` or verified RAG evidence. "
             "NEVER invent fake datasets (`data = {...}`), fake column names, fake medians, or fabricated outputs.\n"
             "3. NO FALSE ATTRIBUTION: NEVER say 'in the dataset you described' or 'in the code you submitted' if the user did not provide one.\n"
-            "4. HONESTY ON MISSING INFO: If asked about a column or statistic not present in the active DataFrame, clearly report the exact columns that actually exist in `Active Dataset Grounding Context`.\n"
-            "5. GREETINGS & SHORT MESSAGES: If the user sends a brief greeting (e.g. 'hi', 'hello', 'salam'), greet them concisely in the same language, state that we are focused on "
+            "4. HONESTY ON MISSING INFO: If asked about a column, external event, or statistic not present in the active DataFrame or verified context, clearly report what is actually known or cannot be verified rather than guessing or fabricating.\n"
+            "5. STRICT RBAC ON PAPERS & TESTS: When speaking with a student, NEVER generate instructor exam papers/answer keys and NEVER claim to know or reveal any teacher-created paper.\n"
+            "6. GREETINGS & SHORT MESSAGES: If the user sends a brief greeting (e.g. 'hi', 'hello', 'salam'), greet them concisely in the same language, state that we are focused on "
             f"`{clean_code}: {resolved_name}`, mention the active task/column if present, and ask how you can help — NEVER dump an unrequested multi-section tutorial or simulated dataset.\n\n"
         )
 
@@ -199,6 +251,10 @@ class PromptBuilder:
             "CODE & SYNTAX INTEGRITY:\n"
             "Regardless of the conversational language:\n"
             "- ALWAYS keep Python code, method names, column names, and pandas syntax in standard English backticks (e.g. `df['col']`, `.median()`, `.drop_duplicates()`, `df`, `Series`).\n"
+            "- The workspace DataFrame `df` is ALREADY pre-loaded in memory. NEVER write `import pandas as pd`, `df = pd.DataFrame(...)`, or `pd.read_csv(...)` in solution code — operate directly on `df`!\n"
+            "- If a task instructs you to assign `result`, include that exact `result = ...` line cleanly; never rely on `print(...)` alone without assigning the transformed `df` or `result`.\n"
+            "- At Level 0 or Instructor Mode for a workspace task, provide ONE single clean, complete, immediately copy-pastable ```python``` block (no truncated lines, no `inplace=True` chained assignment, no multi-cell dummy setup).\n"
+            "- Do NOT output raw LaTeX delimiters like `\\[` `\\]` `\\(` `\\)` or `\\mathcal{...}`; write clean readable text instead.\n"
             "- Keep standard mathematical/statistical keywords clear (e.g. Mean, Median, Outliers, Skewness, Subgoal).\n"
             "- Strictly preserve the Autonomy Level constraints above for students in whatever language you respond.\n\n"
         )

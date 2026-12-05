@@ -883,12 +883,16 @@ class HybridRAGEngine:
         task_context: Optional[Dict[str, Any]] = None,
         top_k: int = 5,
         include_live_dataset: bool = True,
+        user_role: str = "student",
     ) -> RAGResult:
         """
         Execute Hybrid Retrieval (BM25 + Dense SVD/Char Cosine + RRF Fusion + Skill Affinity).
+        Filters instructor-only rubric/answer-key chunks from student context to prevent leaks.
         """
         self._rebuild_index_if_needed()
         clean_skill = (skill_code or "S1").split(":")[0].strip().upper()
+        clean_role = (user_role or "student").strip().lower()
+        is_educator = clean_role in ("instructor", "admin")
         expanded_q = MultilingualQueryExpander.expand(query, skill_code=clean_skill)
 
         # Combine persistent store chunks + ephemeral live dataset chunks
@@ -937,12 +941,21 @@ class HybridRAGEngine:
 
         scored_items: List[Tuple[float, Dict[str, Any]]] = []
         for idx, item in enumerate(candidates):
+            src_type = item.get("source_type", "")
+            content_low = (item.get("content") or "").lower()
+            # Strict RBAC: Never inject assessment rubric answer keys into non-educator retrieval
+            if not is_educator and (
+                src_type == "rubric"
+                or "verified answer:" in content_low
+                or "answer key" in content_low
+            ):
+                continue
+
             r_bm25 = 1.0 / (rrf_k + bm25_rank[idx] + 1.0)
             r_dense = 1.15 / (rrf_k + dense_rank[idx] + 1.0)
 
             # Metadata skill affinity boost, live empirical boost & teacher material priority
             c_skill = (item.get("skill_code") or "GENERAL").upper()
-            src_type = item.get("source_type", "")
             skill_boost = 0.0
             if src_type == "dataset_live":
                 skill_boost = 0.028

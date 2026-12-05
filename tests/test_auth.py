@@ -3,6 +3,7 @@ Tests for authentication service, password hashing, and user session management.
 """
 
 import pytest
+import config
 from database.connection import get_db_connection
 from database.schema import initialize_schema
 from database.user_repository import UserRepository
@@ -62,7 +63,7 @@ def test_registration_success(auth_service):
     settings_repo = SettingsRepository(auth_service.conn)
     settings = settings_repo.get_by_user_id(user_id)
     assert settings is not None
-    assert settings["theme"] == "dark"
+    assert settings["theme"] == config.DEFAULT_THEME
     assert settings["autonomy_level"] == 2
 
 

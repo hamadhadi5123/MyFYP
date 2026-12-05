@@ -13,6 +13,7 @@ import math
 from PySide6.QtWidgets import QWidget
 from PySide6.QtCore import Qt, QRectF, Signal, QPointF
 from PySide6.QtGui import QPainter, QColor, QPen, QBrush, QFont, QPolygonF
+from ui.theme import get_palette
 
 
 LEVEL_CONFIGS = [
@@ -31,7 +32,7 @@ class AutonomyDialWidget(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setMinimumSize(260, 175)
+        self.setMinimumSize(280, 195)
         self._current_level = 0
         self._probability = 0.45
         self._needle_angle = 162.0
@@ -54,17 +55,18 @@ class AutonomyDialWidget(QWidget):
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
+        pal = get_palette()
 
         width = self.width()
         height = self.height()
-        radius = min(width / 2.0 - 20, height - 40)
         center_x = width / 2.0
-        center_y = height - 30
+        center_y = height - 58
+        radius = min(width / 2.0 - 24, center_y - 16)
 
         arc_rect = QRectF(center_x - radius, center_y - radius, radius * 2, radius * 2)
 
         # Draw Background Track Arc
-        bg_pen = QPen(QColor("#1F2937"), 16)
+        bg_pen = QPen(QColor(pal["dial_track"]), 16)
         bg_pen.setCapStyle(Qt.FlatCap)
         painter.setPen(bg_pen)
         painter.drawArc(arc_rect, 0, 180 * 16)
@@ -80,7 +82,7 @@ class AutonomyDialWidget(QWidget):
             if i == self._current_level:
                 pen_color = base_color
             else:
-                pen_color = QColor(base_color.red(), base_color.green(), base_color.blue(), 55)
+                pen_color = QColor(base_color.red(), base_color.green(), base_color.blue(), 65)
 
             pen = QPen(pen_color, pen_width)
             pen.setCapStyle(Qt.RoundCap)
@@ -105,14 +107,14 @@ class AutonomyDialWidget(QWidget):
         b2_y = center_y + base_w * math.sin(perp_rad)
 
         needle_poly = QPolygonF([QPointF(b1_x, b1_y), QPointF(tip_x, tip_y), QPointF(b2_x, b2_y)])
-        painter.setPen(QPen(QColor("#FFFFFF"), 1))
+        painter.setPen(QPen(QColor(pal["dial_needle_border"]), 1))
         painter.setBrush(QBrush(active_color))
         painter.drawPolygon(needle_poly)
 
         # Draw Central Hub
-        hub_outer = QPen(QColor("#374151"), 3)
+        hub_outer = QPen(QColor(pal["dial_hub_border"]), 3)
         painter.setPen(hub_outer)
-        painter.setBrush(QBrush(QColor("#111827")))
+        painter.setBrush(QBrush(QColor(pal["dial_hub_bg"])))
         painter.drawEllipse(QPointF(center_x, center_y), 13, 13)
 
         painter.setPen(Qt.NoPen)
@@ -122,17 +124,17 @@ class AutonomyDialWidget(QWidget):
         # High-Contrast Readout Labels
         cur_cfg = LEVEL_CONFIGS[self._current_level]
 
-        # Top Badge / Level Name
-        painter.setPen(QColor("#FFFFFF"))
+        # Top Badge / Level Name cleanly below the pivot hub (zero needle overlap)
+        painter.setPen(QColor(pal["text"]))
         title_font = QFont("Segoe UI", 12, QFont.Bold)
         painter.setFont(title_font)
         level_str = f"LEVEL {self._current_level}: {cur_cfg['name'].upper()}"
-        painter.drawText(QRectF(0, center_y - 62, width, 24), Qt.AlignCenter, level_str)
+        painter.drawText(QRectF(0, center_y + 18, width, 22), Qt.AlignCenter, level_str)
 
         # Subtitle: P(Success) & Assistance description
         sub_font = QFont("Segoe UI", 10, QFont.Medium)
         painter.setFont(sub_font)
-        painter.setPen(QColor("#38BDF8"))
+        painter.setPen(QColor(pal["accent_text"]))
         p_pct = int(self._probability * 100)
         p_str = f"P(Success) = {p_pct}%  •  {cur_cfg['sub']}"
-        painter.drawText(QRectF(0, center_y - 38, width, 20), Qt.AlignCenter, p_str)
+        painter.drawText(QRectF(0, center_y + 40, width, 18), Qt.AlignCenter, p_str)

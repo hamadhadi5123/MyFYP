@@ -11,6 +11,28 @@ import sys
 import os
 import traceback
 from pathlib import Path
+
+# Suppress harmless Windows monitor ICC profile warnings in Qt terminal output
+os.environ.setdefault("QT_LOGGING_RULES", "qt.gui.icc*=false")
+
+# Preload scientific & backend libraries before PySide6 to bypass shibokensupport's slow source-scanning import hook
+for _mod in (
+    "numpy",
+    "pandas",
+    "keyring",
+    "scipy.sparse",
+    "sklearn.decomposition",
+    "sklearn.feature_extraction.text",
+    "sklearn.metrics.pairwise",
+    "sklearn.preprocessing",
+    "ai.rag_engine",
+    "services.app_service",
+):
+    try:
+        __import__(_mod)
+    except Exception:
+        pass
+
 from PySide6.QtWidgets import QApplication, QMessageBox
 from PySide6.QtCore import Qt
 
@@ -23,6 +45,7 @@ import config
 from database.migrate import run_migrations
 from services.app_service import AppService
 from ui.theme import get_stylesheet
+from ui.icons import get_app_icon
 from ui.desktop.main_window import MainWindow
 
 
@@ -62,9 +85,12 @@ def main():
     app.setApplicationName(config.APP_NAME)
     app.setApplicationVersion(config.APP_VERSION)
     app.setOrganizationName("DataMind")
+    app_icon = get_app_icon()
+    if not app_icon.isNull():
+        app.setWindowIcon(app_icon)
 
     print("[DataMind Desktop] Applying stylesheet...", flush=True)
-    app.setStyleSheet(get_stylesheet("dark"))
+    app.setStyleSheet(get_stylesheet(config.DEFAULT_THEME))
 
     print("[DataMind Desktop] Running database migrations...", flush=True)
     try:

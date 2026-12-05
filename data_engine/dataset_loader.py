@@ -26,15 +26,18 @@ def load_dataset(file_path: Union[str, Path]) -> pd.DataFrame:
 
     ext = path.suffix.lower()
     if ext == ".csv":
-        try:
-            df = pd.read_csv(path, encoding="utf-8")
-        except pd.errors.EmptyDataError:
-            raise ValueError("Dataset is empty. File contains 0 rows.")
-        except UnicodeDecodeError:
+        df = None
+        last_unicode_err = None
+        for enc in ("utf-8-sig", "utf-8", "cp1252", "latin1"):
             try:
-                df = pd.read_csv(path, encoding="latin1")
+                df = pd.read_csv(path, encoding=enc, low_memory=False)
+                break
             except pd.errors.EmptyDataError:
                 raise ValueError("Dataset is empty. File contains 0 rows.")
+            except UnicodeDecodeError as uerr:
+                last_unicode_err = uerr
+        if df is None:
+            raise ValueError(f"Could not decode CSV file with supported encodings: {last_unicode_err}")
     elif ext in (".xlsx", ".xls"):
         try:
             df = pd.read_excel(path, engine="openpyxl")

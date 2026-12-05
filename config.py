@@ -66,7 +66,7 @@ GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "").strip()
 GOOGLE_REDIRECT_URI = os.getenv("GOOGLE_REDIRECT_URI", "http://localhost:8501").strip()
 
 # Default User Preferences
-DEFAULT_THEME = os.getenv("DEFAULT_THEME", "dark").lower()
+DEFAULT_THEME = os.getenv("DEFAULT_THEME", "light").lower()
 DEFAULT_AUTONOMY_LEVEL = int(os.getenv("DEFAULT_AUTONOMY_LEVEL", "0"))
 DEFAULT_LANGUAGE = os.getenv("DEFAULT_LANGUAGE", "English")
 
@@ -190,23 +190,26 @@ PBKDF2_ITERATIONS = 600_000
 SALT_SIZE_BYTES = 32
 KEY_LENGTH_BYTES = 32
 
-# UI Color Palette Constants
-COLOR_PRIMARY = "#2563EB"       # Modern Royal Blue
-COLOR_PRIMARY_HOVER = "#1D4ED8"
-COLOR_SECONDARY = "#14B8A6"     # Teal
-COLOR_BG_LIGHT = "#F8FAFC"      # Clean slate light
+# UI Color Palette Constants (Unified Light-First Cobalt & Sky)
+COLOR_PRIMARY = "#0284C7"       # Crisp Cobalt-Sky Primary
+COLOR_PRIMARY_HOVER = "#0369A1"
+COLOR_SECONDARY = "#0EA5E9"     # Bright Sky Secondary
+COLOR_BG_LIGHT = "#F8FAFC"      # Clean Cloud Light
 COLOR_CARD_LIGHT = "#FFFFFF"
 COLOR_BORDER_LIGHT = "#E2E8F0"
 COLOR_TEXT_LIGHT = "#0F172A"
 
-COLOR_BG_DARK = "#0F172A"       # Deep slate navy
-COLOR_CARD_DARK = "#1E293B"     # Card slate
-COLOR_BORDER_DARK = "#334155"
+COLOR_BG_DARK = "#080D16"       # Deep Obsidian Slate
+COLOR_CARD_DARK = "#0F172A"     # Elevated Slate Card
+COLOR_BORDER_DARK = "#1E293B"
 COLOR_TEXT_DARK = "#F8FAFC"
 COLOR_MUTED_DARK = "#94A3B8"
 
-# Maximum file upload size in bytes (e.g. 50 MB)
-MAX_UPLOAD_SIZE_BYTES = 50 * 1024 * 1024
+APP_ICON_PATH = ASSETS_DIR / "datamind_icon.png"
+APP_ICO_PATH = ASSETS_DIR / "datamind_icon.ico"
+
+# Maximum file upload size in bytes (e.g. 500 MB for large analytical CSV/Excel files)
+MAX_UPLOAD_SIZE_BYTES = 500 * 1024 * 1024
 
 
 def ensure_directories():

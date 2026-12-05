@@ -5,6 +5,7 @@ Zero module-level Streamlit dependencies.
 """
 
 from typing import Optional, Dict, Any
+import config
 
 
 class AppSession:
@@ -21,7 +22,7 @@ class AppSession:
         self.active_dataset_path: Optional[str] = None
         self.active_skill_code: str = "S2"
         self.selected_autonomy_level: int = 2
-        self.theme: str = "dark"
+        self.theme: str = config.DEFAULT_THEME
         self.is_authenticated: bool = False
 
     @property
@@ -103,7 +104,7 @@ def init_session_state():
             "active_dataset_id": None,
             "active_dataset_name": None,
             "active_dataset_path": None,
-            "theme": "dark",
+            "theme": config.DEFAULT_THEME,
             "active_skill_code": "S2",
             "selected_autonomy_level": 2,
         }

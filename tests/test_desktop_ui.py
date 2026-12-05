@@ -4,6 +4,7 @@ Runs headlessly with offscreen platform.
 """
 
 import os
+import re
 import sys
 import pytest
 import pandas as pd
@@ -17,9 +18,11 @@ app = QApplication.instance()
 if app is None:
     app = QApplication([])
 
+import config
 from services.app_service import AppService
 from database.user_repository import UserRepository
 from ui.theme import get_stylesheet
+from ui.icons import get_app_icon, get_icon
 from ui.components.autonomy_dial_widget import AutonomyDialWidget
 from ui.components.worker import Worker
 from ui.desktop.screens.datasets_screen import PandasTableModel
@@ -250,4 +253,205 @@ def test_theme_table_alternating_colors_and_controls():
         assert "QRadioButton" in qss
         assert "QProgressBar" in qss
         assert "whyBox" in qss
+
+
+def test_light_default_theme_and_solid_icons():
+    assert config.DEFAULT_THEME == "light"
+    assert config.APP_ICON_PATH.exists()
+    assert config.APP_ICO_PATH.exists()
+    assert not get_app_icon().isNull()
+
+    for icon_name in (
+        "dashboard",
+        "copilot",
+        "deck",
+        "datasets",
+        "assessments",
+        "progress",
+        "admin",
+        "instructor",
+        "settings",
+        "logout",
+    ):
+        assert not get_icon(icon_name).isNull(), f"Icon {icon_name} rendered null"
+
+    service = AppService(":memory:")
+    window = MainWindow(service)
+    assert window.current_theme == "light"
+    assert not window.logout_btn.icon().isNull()
+
+    emoji_re = re.compile(
+        "[\U0001F300-\U0001FAFF\U00002600-\U000027BF\u2300-\u23FF\u2B00-\u2BFF]+",
+        flags=re.UNICODE,
+    )
+    for key, btn in window.nav_buttons.items():
+        assert not emoji_re.findall(btn.text()), f"Unexpected emoji in nav button {key}: {btn.text()!r}"
+        assert not btn.icon().isNull(), f"Missing solid SVG icon on nav button {key}"
+    window.close()
+
+
+def test_copilot_screen_rotates_on_correct_and_keeps_on_wrong():
+    service = AppService(":memory:")
+    window = MainWindow(service)
+    window.on_login_successful(
+        {"id": 1, "full_name": "Student One", "email": "s1@outgrow.edu", "role": "student", "study_arm": "treatment"}
+    )
+    window.navigate_to("copilot:S1")
+
+    copilot = window.screen_copilot
+    first_probe_id = copilot._loaded_probe_id
+    first_task = service.get_current_task("S1")
+
+    # Right-side question title & instruction must be selectable and one-click copyable
+    assert bool(copilot.task_title.textInteractionFlags() & Qt.TextSelectableByMouse)
+    assert bool(copilot.task_instruction.textInteractionFlags() & Qt.TextSelectableByMouse)
+    copilot.copy_task_to_clipboard()
+    copied = QApplication.clipboard().text()
+    assert first_task["title"] in copied
+    assert first_task["target_column"] in copied
+
+    # User types broken code and receives wrong result -> question and typed code must stay intact
+    broken_code = "df['Wrong'] = 0"
+    copilot.code_editor.setPlainText(broken_code)
+    wrong_res = service.submit_task_attempt("S1", broken_code, confidence=3)
+    copilot._on_run_result(wrong_res)
+    assert wrong_res["is_correct"] is False
+    assert copilot._loaded_probe_id == first_probe_id
+    assert copilot.code_editor.toPlainText() == broken_code
+
+    # User solves current question -> UI must load next question and clear old solved code
+    solved_code = first_task["reference_solution"]
+    copilot.code_editor.setPlainText(solved_code)
+    pass_res = service.submit_task_attempt("S1", solved_code, confidence=4)
+    copilot._on_run_result(pass_res)
+    assert pass_res["is_correct"] is True
+    assert copilot._loaded_probe_id != first_probe_id
+    assert solved_code not in copilot.code_editor.toPlainText()
+    assert "Next Challenge Loaded" in copilot.terminal_output.toPlainText()
+    window.close()
+
+
+def test_instructor_ui_hides_skill_improvement_and_shows_student_datasets(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "UPLOADS_DIR", tmp_path / "uploads")
+    service = AppService(":memory:")
+    conn = service.get_connection()
+    repo = UserRepository(conn)
+
+    s_id = repo.create_user("Sara Ali", "sara@datamind.edu", "h", "s")
+    t_id = repo.create_user("Dr. Bilal", "bilal@datamind.edu", "h", "s")
+    repo.update_role(t_id, "instructor")
+
+    # Student uploads a CSV
+    service.session.login({"id": s_id, "full_name": "Sara Ali", "email": "sara@datamind.edu", "role": "student"})
+    ok, _, ds_id = service.upload_dataset(
+        "sara_telemetry.csv",
+        df=pd.DataFrame({"Group": ["X", "Y"], "Metric": [12.5, 44.0]}),
+    )
+    assert ok is True and ds_id is not None
+    service.logout()
+
+    # Teacher logs into UI
+    teacher_user = {"id": t_id, "full_name": "Dr. Bilal", "email": "bilal@datamind.edu", "role": "instructor", "study_arm": "treatment"}
+    service.session.login(teacher_user)
+    window = MainWindow(service)
+    window.on_login_successful(teacher_user)
+
+    # Co-Pilot hides student skill improvement (Autonomy Dial, Confidence Slider, Tier badge, Run button)
+    window.navigate_to("copilot")
+    cp = window.screen_copilot
+    assert cp.dial_card.isHidden() is True
+    assert cp.difficulty_badge.isHidden() is True
+    assert cp.conf_card.isHidden() is True
+    assert cp.run_btn.isHidden() is True
+    assert cp.terminal_output.isHidden() is True
+    assert cp.faculty_actions_widget.isHidden() is False
+
+    # Explanation Deck hides student practice launch & bandit reward bars
+    window.navigate_to("deck")
+    dk = window.screen_deck
+    assert dk.practice_btn.isHidden() is True
+    assert all(entry["fb_card"].isHidden() is True for entry in dk._tab_views)
+
+    # Datasets Manager shows student datasets with student uploader label
+    window.navigate_to("datasets")
+    ds_scr = window.screen_datasets
+    items_text = [ds_scr.dataset_list.item(i).text() for i in range(ds_scr.dataset_list.count())]
+    assert any("sara_telemetry" in txt and "Sara Ali" in txt for txt in items_text)
+    window.handle_logout()
+    window.close()
+
+
+def test_copilot_prompts_and_answers_strictly_isolated_across_roles_and_users():
+    """Student prompts/answers never appear to Teacher or another Student, and Teacher prompts never appear to Students."""
+    service = AppService(":memory:")
+    service.set_active_provider("offline")
+    conn = service.get_connection()
+    repo = UserRepository(conn)
+
+    s1_id = repo.create_user("Student One", "s1_iso@datamind.edu", "h", "s")
+    s2_id = repo.create_user("Student Two", "s2_iso@datamind.edu", "h", "s")
+    t_id = repo.create_user("Teacher One", "t_iso@datamind.edu", "h", "s")
+    repo.update_role(t_id, "instructor")
+
+    s1_user = {"id": s1_id, "full_name": "Student One", "email": "s1_iso@datamind.edu", "role": "student", "study_arm": "treatment"}
+    s2_user = {"id": s2_id, "full_name": "Student Two", "email": "s2_iso@datamind.edu", "role": "student", "study_arm": "treatment"}
+    t_user = {"id": t_id, "full_name": "Teacher One", "email": "t_iso@datamind.edu", "role": "instructor", "study_arm": "treatment"}
+
+    window = MainWindow(service)
+    cp = window.screen_copilot
+
+    # 1. Student One sends a prompt and gets response
+    service.session.login(s1_user)
+    window.on_login_successful(s1_user)
+    window.navigate_to("copilot:S1")
+    s1_owner = cp._get_chat_owner_key()
+    cp.chat_display.append("<p>STUDENT_ONE_SECRET_PROMPT</p>")
+    cp._user_chat_snippets.setdefault(s1_owner, []).append("<p>STUDENT_ONE_SECRET_PROMPT</p>")
+    cp._on_tutor_result({"response": "STUDENT_ONE_REPLY", "level": 0, "modality": "procedural"}, s1_owner)
+    assert "STUDENT_ONE_SECRET_PROMPT" in cp.chat_display.toPlainText()
+    assert "STUDENT_ONE_REPLY" in cp.chat_display.toPlainText()
+
+    # 2. Student One logs out -> Teacher logs in -> MUST NOT see Student One's prompts or answers
+    window.handle_logout()
+    service.session.login(t_user)
+    window.on_login_successful(t_user)
+    window.navigate_to("copilot")
+    teacher_chat = cp.chat_display.toPlainText()
+    assert "STUDENT_ONE_SECRET_PROMPT" not in teacher_chat
+    assert "STUDENT_ONE_REPLY" not in teacher_chat
+
+    # Late callback from Student One must NOT pollute Teacher's chat display
+    cp._on_tutor_result({"response": "STALE_STUDENT_LATE_REPLY", "level": 0, "modality": "procedural"}, s1_owner)
+    assert "STALE_STUDENT_LATE_REPLY" not in cp.chat_display.toPlainText()
+
+    # Teacher sends faculty paper prompt
+    t_owner = cp._get_chat_owner_key()
+    cp.chat_display.append("<p>TEACHER_EXAM_PAPER_PROMPT</p>")
+    cp._user_chat_snippets.setdefault(t_owner, []).append("<p>TEACHER_EXAM_PAPER_PROMPT</p>")
+    cp._on_tutor_result({"response": "TEACHER_EXAM_ANSWER_KEY", "level": 0, "modality": "procedural"}, t_owner)
+    assert "TEACHER_EXAM_PAPER_PROMPT" in cp.chat_display.toPlainText()
+
+    # 3. Teacher logs out -> Student Two logs in -> sees NEITHER Student One NOR Teacher
+    window.handle_logout()
+    service.session.login(s2_user)
+    window.on_login_successful(s2_user)
+    window.navigate_to("copilot")
+    s2_chat = cp.chat_display.toPlainText()
+    assert "STUDENT_ONE_SECRET_PROMPT" not in s2_chat
+    assert "TEACHER_EXAM_PAPER_PROMPT" not in s2_chat
+    assert "TEACHER_EXAM_ANSWER_KEY" not in s2_chat
+
+    # 4. Student Two logs out -> Student One logs back in -> sees OWN prompts only, ZERO Teacher text
+    window.handle_logout()
+    service.session.login(s1_user)
+    window.on_login_successful(s1_user)
+    window.navigate_to("copilot")
+    s1_restored = cp.chat_display.toPlainText()
+    assert "STUDENT_ONE_SECRET_PROMPT" in s1_restored
+    assert "TEACHER_EXAM_PAPER_PROMPT" not in s1_restored
+    assert "TEACHER_EXAM_ANSWER_KEY" not in s1_restored
+
+    window.handle_logout()
+    window.close()
+
 

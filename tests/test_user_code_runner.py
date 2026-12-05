@@ -27,6 +27,27 @@ def test_user_code_runner_safe_execution():
     assert res.resulting_df["A"].isna().sum() == 0
 
 
+def test_user_code_runner_supports_print_without_name_error():
+    df = pd.DataFrame({"A": [10.0, np.nan, 30.0, 40.0]})
+    code = (
+        "med = df['A'].median()\n"
+        "df['A'] = df['A'].fillna(med)\n"
+        "result = round(float(med), 2)\n"
+        "print('Imputed:', result)\n"
+    )
+    res = UserCodeRunner.evaluate_code(
+        code_str=code,
+        df=df,
+        expected_scalar=30.0,
+        target_column="A",
+    )
+    assert res.success is True
+    assert res.is_correct is True
+    assert res.return_value == 30.0
+    assert "Imputed: 30.0" in res.stdout
+    assert res.resulting_df["A"].isna().sum() == 0
+
+
 def test_user_code_runner_blocks_os_and_subprocess():
     df = pd.DataFrame({"X": [1, 2, 3]})
     dangerous_code_1 = "import os\nos.system('echo hacked')"

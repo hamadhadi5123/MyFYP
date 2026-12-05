@@ -73,3 +73,55 @@ def test_duplicate_column_deduplication(tmp_path):
     # Ensure columns are uniquely distinguished
     assert df.columns[2] in ("age.1", "age_1")
     assert len(set(df.columns)) == 3
+
+
+def test_utf8_bom_and_cp1252_csv_loading(tmp_path):
+    bom_csv = tmp_path / "bom_excel.csv"
+    bom_csv.write_bytes("\ufeffRevenue,Region\n100,North\n200,South\n".encode("utf-8"))
+    df_bom = load_dataset(bom_csv)
+    assert list(df_bom.columns) == ["Revenue", "Region"]
+    assert df_bom.shape == (2, 2)
+
+    cp_csv = tmp_path / "win_cp1252.csv"
+    cp_csv.write_bytes("City,Note\nZurich,Café\nParis,Résumé\n".encode("cp1252"))
+    df_cp = load_dataset(cp_csv)
+    assert list(df_cp.columns) == ["City", "Note"]
+    assert df_cp.shape == (2, 2)
+
+
+def test_assisted_correct_rotates_uploaded_dataset_question_while_wrong_keeps_it():
+    import pandas as pd
+    from services.app_service import AppService
+
+    svc = AppService(":memory:")
+    df = pd.DataFrame(
+        {
+            "Department": ["Sales", "Tech", "Sales", "Tech"],
+            "Salary": [100.0, None, 300.0, 400.0],
+        }
+    )
+    svc._uploaded_dataframe = df.copy()
+    svc._uploaded_dataset_meta = {"id": 999, "name": "salary_demo.csv"}
+    svc._uploaded_df_revision = 1
+
+    # Wrong attempt keeps the exact same question
+    first_task = svc.get_current_task("S1")
+    wrong_res = svc.submit_task_attempt("S1", "result = 999999", assisted=True)
+    assert wrong_res["is_correct"] is False
+    assert wrong_res["task_rotated"] is False
+    assert svc.get_current_task("S1")["title"] == first_task["title"]
+
+    # Subsequent Co-Pilot-assisted correct attempts keep dial level flat AND change question every time
+    seen_titles = [first_task["title"]]
+    for sk in ("S1", "S2", "S3", "S4", "S5", "S6"):
+        prev_title = svc.get_current_task(sk)["title"]
+        for _ in range(3):
+            t = svc.get_current_task(sk)
+            res = svc.submit_task_attempt(sk, t["reference_solution"], assisted=True)
+            assert res["is_correct"] is True
+            assert res["task_rotated"] is True
+            assert res["new_dial"]["level"] == 0
+            nxt = svc.get_current_task(sk)
+            assert nxt["title"] != t["title"]
+            seen_titles.append(nxt["title"])
+        assert prev_title != seen_titles[-1]

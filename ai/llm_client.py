@@ -110,9 +110,9 @@ class LLMClient:
         self,
         system_prompt: str,
         user_prompt: str,
-        max_tokens: int = 800,
+        max_tokens: int = 2048,
         temperature: float = 0.2,
-        timeout: int = 15,
+        timeout: int = 25,
     ) -> LLMResult:
         """
         Execute completion with precise latency, token estimation, and error isolation.

@@ -1,9 +1,11 @@
 services:
-  backend-tests:
+  datamind-verify:
+    image: hamad514/datamind:latest
     build:
       context: .
       dockerfile: Dockerfile
-    command: ["pytest", "-v"]
+    command: ["pytest", "-p", "no:cacheprovider", "-v", "--tb=short", "tests/"]
     environment:
+      - QT_QPA_PLATFORM=offscreen
       - DATABASE_PATH=/tmp/test_datamind.db
-      - DEFAULT_THEME=dark
+      - DEFAULT_THEME=light

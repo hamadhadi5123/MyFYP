@@ -3,6 +3,7 @@ Faculty and Instructor Portal Screen for DataMind Desktop UI.
 Provides cohort-level learning analytics, at-risk student monitoring,
 class-wide S1-S6 skill mastery, diagnostic question bank rubrics,
 and course material / lecture note upload.
+Light-first consistent colors + solid vector icons.
 """
 
 from PySide6.QtWidgets import (
@@ -11,21 +12,28 @@ from PySide6.QtWidgets import (
     QTabWidget, QHeaderView, QScrollArea, QProgressBar, QComboBox,
     QLineEdit, QFileDialog, QMessageBox
 )
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QSize
 from PySide6.QtGui import QColor
 from services.app_service import AppService
-from ui.pages.assessments import QUESTION_BANK, get_questions_for_phase
+from ui.pages.assessments import get_questions_for_phase
+from ui.theme import get_palette
+from ui.icons import get_icon, get_pixmap
 
 
 class InstructorScreen(QWidget):
     """Executive Faculty Portal for Student Cohort Supervision."""
 
+    TAB_ICONS = ["users", "progress", "assessments", "book"]
+
     def __init__(self, service: AppService, parent=None):
         super().__init__(parent)
         self.service = service
+        self._kpi_icons: list[tuple[QLabel, str, str]] = []
         self.init_ui()
+        self.apply_theme()
 
     def init_ui(self):
+        pal = get_palette()
         main_layout = QVBoxLayout(self)
         main_layout.setContentsMargins(28, 28, 28, 28)
         main_layout.setSpacing(18)
@@ -34,25 +42,28 @@ class InstructorScreen(QWidget):
         # Header Row
         # -------------------------------------------------------------
         header_row = QHBoxLayout()
+        header_row.setSpacing(12)
+
+        self.portal_icon_lbl = QLabel()
+        self.portal_icon_lbl.setFixedSize(26, 26)
+        self.portal_icon_lbl.setStyleSheet("border: none; background: transparent;")
+        header_row.addWidget(self.portal_icon_lbl)
+
         title_col = QVBoxLayout()
-        title_col.setSpacing(4)
-
-        title = QLabel("👨‍🏫 Faculty & Instructor Portal")
+        title_col.setSpacing(3)
+        title = QLabel("Faculty & Instructor Portal")
         title.setProperty("class", "title")
-        title.setStyleSheet("font-size: 20px; font-weight: 800;")
-
         subtitle = QLabel("Cohort Analytics, At-Risk Student Detection & Question Bank Rubrics")
         subtitle.setProperty("class", "muted")
-        subtitle.setStyleSheet("font-size: 13px;")
-
         title_col.addWidget(title)
         title_col.addWidget(subtitle)
         header_row.addLayout(title_col)
 
         header_row.addStretch()
 
-        self.refresh_btn = QPushButton("🔄 Refresh Cohort")
+        self.refresh_btn = QPushButton("Refresh Cohort")
         self.refresh_btn.setProperty("class", "secondaryBtn")
+        self.refresh_btn.setIconSize(QSize(15, 15))
         self.refresh_btn.setFixedHeight(36)
         self.refresh_btn.setCursor(Qt.PointingHandCursor)
         self.refresh_btn.clicked.connect(self.refresh_screen)
@@ -66,10 +77,10 @@ class InstructorScreen(QWidget):
         kpi_row = QHBoxLayout()
         kpi_row.setSpacing(14)
 
-        self.card_students = self._create_kpi_card("👥 Enrolled Students", "0", "Registered learner accounts", "#38BDF8")
-        self.card_at_risk = self._create_kpi_card("⚠️ At-Risk Students", "0", "Success rate < 50% or inactive", "#EF4444")
-        self.card_competence = self._create_kpi_card("🎯 Class Avg. Competence", "0.0%", "Across data science tasks", "#10B981")
-        self.card_level = self._create_kpi_card("🎛️ Avg. Autonomy Level", "Level 0", "Scaffolding dependence dial", "#8B5CF6")
+        self.card_students = self._create_kpi_card("users", "Enrolled Students", "0", "Registered learner accounts", pal["primary"])
+        self.card_at_risk = self._create_kpi_card("alert", "At-Risk Students", "0", "Success rate < 50% or inactive", pal["danger"])
+        self.card_competence = self._create_kpi_card("target", "Class Avg. Competence", "0.0%", "Across data science tasks", pal["success"])
+        self.card_level = self._create_kpi_card("gauge", "Avg. Autonomy Level", "Level 0", "Scaffolding dependence dial", pal["warning"])
 
         kpi_row.addWidget(self.card_students)
         kpi_row.addWidget(self.card_at_risk)
@@ -82,6 +93,7 @@ class InstructorScreen(QWidget):
         # -------------------------------------------------------------
         self.tabs = QTabWidget()
         self.tabs.setObjectName("facultyTabs")
+        self.tabs.setIconSize(QSize(15, 15))
         self.tabs.tabBar().setExpanding(False)
         self.tabs.setUsesScrollButtons(True)
 
@@ -93,7 +105,6 @@ class InstructorScreen(QWidget):
 
         roster_info = QLabel("<b>Student Learning Progress & At-Risk Telemetry:</b> (Real-time attempt outcomes and autonomy dial states)")
         roster_info.setProperty("class", "sectionHeader")
-        roster_info.setStyleSheet("font-size: 12px; margin-bottom: 2px;")
         r_layout.addWidget(roster_info)
 
         self.roster_table = QTableWidget()
@@ -106,7 +117,7 @@ class InstructorScreen(QWidget):
         self.roster_table.horizontalHeader().setSectionResizeMode(5, QHeaderView.ResizeToContents)
         self.roster_table.horizontalHeader().setSectionResizeMode(6, QHeaderView.ResizeToContents)
         r_layout.addWidget(self.roster_table)
-        self.tabs.addTab(tab_roster, "👥 Cohort")
+        self.tabs.addTab(tab_roster, "Cohort")
 
         # Tab 2: Class-Wide Skill Mastery (S1-S6)
         tab_skills_scroll = QScrollArea()
@@ -124,7 +135,6 @@ class InstructorScreen(QWidget):
 
         sk_info = QLabel("<b>Class-Wide Performance Across Core Curricula Skills (S1 – S6):</b>")
         sk_info.setProperty("class", "sectionHeader")
-        sk_info.setStyleSheet("font-size: 13px; font-weight: 700;")
         sk_layout.addWidget(sk_info)
 
         self.skills_grid = QGridLayout()
@@ -133,7 +143,7 @@ class InstructorScreen(QWidget):
         sk_layout.addStretch()
 
         tab_skills_scroll.setWidget(tab_skills)
-        self.tabs.addTab(tab_skills_scroll, "📊 Mastery")
+        self.tabs.addTab(tab_skills_scroll, "Mastery")
 
         # Tab 3: Question Bank & Rubric Inspector
         tab_qb = QWidget()
@@ -164,9 +174,9 @@ class InstructorScreen(QWidget):
         self.qb_scroll.setWidget(self.qb_content)
         qb_layout.addWidget(self.qb_scroll)
 
-        self.tabs.addTab(tab_qb, "📝 Questions")
+        self.tabs.addTab(tab_qb, "Questions")
 
-        # Tab 4: Course Material & Lecture Note Upload (Teacher Syllabus Grounding)
+        # Tab 4: Course Material & Lecture Note Upload
         tab_mat_scroll = QScrollArea()
         tab_mat_scroll.setObjectName("materialsScrollArea")
         tab_mat_scroll.setWidgetResizable(True)
@@ -181,21 +191,24 @@ class InstructorScreen(QWidget):
         mat_layout.setContentsMargins(12, 12, 12, 12)
         mat_layout.setSpacing(12)
 
-        # Card 1: Teacher Summary Banner
         mat_info_card = QFrame()
         mat_info_card.setProperty("class", "skillCardBox")
         mi_layout = QHBoxLayout(mat_info_card)
         mi_layout.setContentsMargins(14, 12, 14, 12)
-        mi_layout.setSpacing(12)
+        mi_layout.setSpacing(10)
 
-        self.mat_stats_lbl = QLabel("📚 Course Knowledge Materials: Loading...")
+        self.mat_icon_lbl = QLabel()
+        self.mat_icon_lbl.setFixedSize(16, 16)
+        self.mat_icon_lbl.setStyleSheet("border: none; background: transparent;")
+        mi_layout.addWidget(self.mat_icon_lbl)
+
+        self.mat_stats_lbl = QLabel("Course Knowledge Materials: Loading...")
         self.mat_stats_lbl.setWordWrap(True)
         self.mat_stats_lbl.setMinimumWidth(120)
         self.mat_stats_lbl.setStyleSheet("font-weight: 700; font-size: 13px; border: none; background: transparent;")
         mi_layout.addWidget(self.mat_stats_lbl, stretch=1)
         mat_layout.addWidget(mat_info_card)
 
-        # Card 2: Upload Course File or Quick Lecture Note
         mat_upload_card = QFrame()
         mat_upload_card.setProperty("class", "skillCardBox")
         mu_layout = QVBoxLayout(mat_upload_card)
@@ -218,10 +231,11 @@ class InstructorScreen(QWidget):
         self.mat_skill_combo.setFixedSize(115, 36)
         mu_top.addWidget(self.mat_skill_combo)
 
-        self.mat_upload_btn = QPushButton("📄 Upload File")
+        self.mat_upload_btn = QPushButton("Upload File")
         self.mat_upload_btn.setProperty("class", "secondaryBtn")
+        self.mat_upload_btn.setIconSize(QSize(15, 15))
         self.mat_upload_btn.setFixedHeight(36)
-        self.mat_upload_btn.setFixedWidth(155)
+        self.mat_upload_btn.setFixedWidth(145)
         self.mat_upload_btn.setToolTip("Upload .md, .txt, .csv, or .json course handouts for your class")
         self.mat_upload_btn.setCursor(Qt.PointingHandCursor)
         self.mat_upload_btn.clicked.connect(self.handle_upload_material_file)
@@ -240,10 +254,11 @@ class InstructorScreen(QWidget):
         self.mat_note_body.setFixedHeight(38)
         note_row.addWidget(self.mat_note_body, stretch=4)
 
-        self.mat_add_btn = QPushButton("📥 Add Note")
+        self.mat_add_btn = QPushButton("Add Note")
         self.mat_add_btn.setProperty("class", "primaryBtn")
+        self.mat_add_btn.setIconSize(QSize(15, 15))
         self.mat_add_btn.setFixedHeight(38)
-        self.mat_add_btn.setFixedWidth(155)
+        self.mat_add_btn.setFixedWidth(145)
         self.mat_add_btn.setCursor(Qt.PointingHandCursor)
         self.mat_add_btn.clicked.connect(self.handle_ingest_material_note)
         note_row.addWidget(self.mat_add_btn)
@@ -251,13 +266,11 @@ class InstructorScreen(QWidget):
 
         self.mat_status_lbl = QLabel("")
         self.mat_status_lbl.setWordWrap(True)
-        self.mat_status_lbl.setStyleSheet("color: #34D399; font-size: 12px; font-weight: 600; border: none; background: transparent;")
         self.mat_status_lbl.hide()
         mu_layout.addWidget(self.mat_status_lbl)
 
         mat_layout.addWidget(mat_upload_card)
 
-        # Card 3: Active Course Materials Table
         self.mat_docs_table = QTableWidget()
         self.mat_docs_table.setColumnCount(4)
         self.mat_docs_table.setHorizontalHeaderLabels(["Material Title", "Source", "Skill", "Sections"])
@@ -273,19 +286,31 @@ class InstructorScreen(QWidget):
 
         tab_mat_scroll.setWidget(tab_mat)
         self.refresh_materials_view()
-        self.tabs.addTab(tab_mat_scroll, "📚 Course Material")
+        self.tabs.addTab(tab_mat_scroll, "Course Material")
 
         main_layout.addWidget(self.tabs, stretch=1)
 
-    def _create_kpi_card(self, title: str, value: str, subtext: str, accent_color: str) -> QFrame:
+    def _create_kpi_card(self, icon_name: str, title: str, value: str, subtext: str, accent_color: str) -> QFrame:
         card = QFrame()
+        card.setObjectName("kpiStripeCard")
         card.setProperty("class", "kpiCard")
-        card.setStyleSheet(f"border-left: 4px solid {accent_color};")
+        card.setStyleSheet(f"QFrame#kpiStripeCard {{ border-left: 4px solid {accent_color}; }}")
         layout = QVBoxLayout(card)
         layout.setSpacing(4)
 
+        head_row = QHBoxLayout()
+        head_row.setSpacing(6)
+        icon_lbl = QLabel()
+        icon_lbl.setFixedSize(15, 15)
+        icon_lbl.setPixmap(get_pixmap(icon_name, accent_color, 15))
+        icon_lbl.setStyleSheet("border: none; background: transparent;")
+        self._kpi_icons.append((icon_lbl, icon_name, accent_color))
+
         t_lbl = QLabel(title)
         t_lbl.setProperty("class", "kpiTitle")
+        head_row.addWidget(icon_lbl)
+        head_row.addWidget(t_lbl)
+        head_row.addStretch()
 
         v_lbl = QLabel(value)
         v_lbl.setProperty("class", "kpiVal")
@@ -294,25 +319,41 @@ class InstructorScreen(QWidget):
         sub_lbl = QLabel(subtext)
         sub_lbl.setProperty("class", "kpiSub")
 
-        layout.addWidget(t_lbl)
+        layout.addLayout(head_row)
         layout.addWidget(v_lbl)
         layout.addWidget(sub_lbl)
         return card
 
+    def apply_theme(self):
+        """Sync portal icons and status tinting on Light/Dark toggle."""
+        pal = get_palette()
+        self.portal_icon_lbl.setPixmap(get_pixmap("instructor", pal["primary"], 24))
+        self.refresh_btn.setIcon(get_icon("refresh", pal["text_secondary"], 15))
+        self.mat_icon_lbl.setPixmap(get_pixmap("book", pal["primary"], 16))
+        self.mat_upload_btn.setIcon(get_icon("upload", pal["text_secondary"], 15))
+        self.mat_add_btn.setIcon(get_icon("plus", "#FFFFFF", 15))
+        self.mat_status_lbl.setStyleSheet(
+            f"color: {pal['success_text']}; font-size: 12px; font-weight: 600; border: none; background: transparent;"
+        )
+        for idx, icon_name in enumerate(self.TAB_ICONS):
+            self.tabs.setTabIcon(idx, get_icon(icon_name, pal["text_secondary"], 15))
+
     def refresh_screen(self):
         """Fetch real-time cohort telemetry from AppService and populate all tabs."""
+        pal = get_palette()
         try:
             analytics = self.service.get_instructor_cohort_analytics()
-            
-            # Update KPI Cards
+
             self.card_students.val_label.setText(str(analytics.get("total_students", 0)))
             self.card_at_risk.val_label.setText(str(analytics.get("at_risk_count", 0)))
             self.card_competence.val_label.setText(f"{analytics.get('class_avg_competence', 0.0)}%")
             self.card_level.val_label.setText(f"Level {analytics.get('class_avg_level', 0.0)}")
 
-            # Update Student Roster Table
             roster = analytics.get("student_roster", [])
             self.roster_table.setRowCount(len(roster))
+
+            risk_icon = get_icon("alert", pal["danger_text"], 14)
+            ok_icon = get_icon("check_circle", pal["success_text"], 14)
 
             for row, s in enumerate(roster):
                 self.roster_table.setItem(row, 0, QTableWidgetItem(str(s["id"])))
@@ -322,20 +363,17 @@ class InstructorScreen(QWidget):
                 self.roster_table.setItem(row, 4, QTableWidgetItem(f"{s['success_rate']}%"))
                 self.roster_table.setItem(row, 5, QTableWidgetItem(f"Level {s['avg_level']}"))
 
-                status_item = QTableWidgetItem("⚠️ At-Risk" if s["is_at_risk"] else "✓ On Track")
+                status_item = QTableWidgetItem("At-Risk" if s["is_at_risk"] else "On Track")
                 if s["is_at_risk"]:
-                    status_item.setForeground(QColor("#EF4444"))
+                    status_item.setIcon(risk_icon)
+                    status_item.setForeground(QColor(pal["danger_text"]))
                 else:
-                    status_item.setForeground(QColor("#10B981"))
+                    status_item.setIcon(ok_icon)
+                    status_item.setForeground(QColor(pal["success_text"]))
                 self.roster_table.setItem(row, 6, status_item)
 
-            # Update Skills Grid
             self._render_skills_grid(analytics.get("skills_breakdown", []))
-
-            # Update Question Bank View
             self.refresh_question_bank_view()
-
-            # Update Course Materials View
             self.refresh_materials_view()
 
         except Exception as ex:
@@ -343,7 +381,6 @@ class InstructorScreen(QWidget):
             logging.getLogger(__name__).warning("Error refreshing instructor screen: %s", ex)
 
     def _render_skills_grid(self, skills: list):
-        # Clear existing items in grid
         for i in reversed(range(self.skills_grid.count())):
             widget = self.skills_grid.itemAt(i).widget()
             if widget:
@@ -409,14 +446,13 @@ class InstructorScreen(QWidget):
             q_prompt.setProperty("class", "qbPrompt")
             c_layout.addWidget(q_prompt)
 
-            # Options
             for o_idx, opt in enumerate(q.get("options", [])):
                 is_correct = (o_idx == q.get("correct_index", 0))
-                opt_lbl = QLabel(f"{'✓' if is_correct else '•'} {opt}")
+                prefix = "[Correct]" if is_correct else "-"
+                opt_lbl = QLabel(f"{prefix} {opt}")
                 opt_lbl.setProperty("class", "qbOptionCorrect" if is_correct else "qbOption")
                 c_layout.addWidget(opt_lbl)
 
-            # Rationale & Rubric Box
             rubric_box = QFrame()
             rubric_box.setProperty("class", "rubricBox")
             r_layout = QVBoxLayout(rubric_box)
@@ -441,7 +477,7 @@ class InstructorScreen(QWidget):
         try:
             stats = self.service.get_rag_stats()
             self.mat_stats_lbl.setText(
-                f"📚 Active Class Knowledge Base: {stats.get('total_documents', 0)} Document(s)  •  "
+                f"Active Class Knowledge Base: {stats.get('total_documents', 0)} Document(s)  •  "
                 f"{stats.get('total_chunks', 0)} Indexed Course Sections (Used automatically by Student Co-Pilot)"
             )
             docs = stats.get("documents", [])
@@ -456,7 +492,6 @@ class InstructorScreen(QWidget):
             logging.getLogger(__name__).warning("Error refreshing course materials view: %s", ex)
 
     def handle_upload_material_file(self):
-        """Select a local .md/.txt/.csv/.json file and add it to the class syllabus knowledge base."""
         path, _ = QFileDialog.getOpenFileName(
             self,
             "Select Course Document",
@@ -470,7 +505,7 @@ class InstructorScreen(QWidget):
         if res.get("success"):
             self.refresh_materials_view()
             self.mat_status_lbl.setText(
-                f"✓ Uploaded '{res.get('title')}' ({res.get('chunk_count')} section(s)) for {skill_code}."
+                f"Uploaded '{res.get('title')}' ({res.get('chunk_count')} section(s)) for {skill_code}."
             )
             self.mat_status_lbl.show()
             QMessageBox.information(
@@ -482,7 +517,6 @@ class InstructorScreen(QWidget):
             QMessageBox.warning(self, "Upload Error", str(res.get("error", "Failed to add file.")))
 
     def handle_ingest_material_note(self):
-        """Save a custom teacher note or policy into the syllabus knowledge base."""
         title = self.mat_note_title.text().strip() or "Instructor Note"
         body = self.mat_note_body.text().strip()
         if not body:
@@ -494,6 +528,8 @@ class InstructorScreen(QWidget):
             self.mat_note_body.clear()
             self.refresh_materials_view()
             self.mat_status_lbl.setText(
-                f"✓ Added course note '{title}' ({res.get('chunk_count')} section(s)) for {skill_code}."
+                f"Added course note '{title}' ({res.get('chunk_count')} section(s)) for {skill_code}."
             )
             self.mat_status_lbl.show()
+        else:
+            QMessageBox.warning(self, "Error", str(res.get("error", "Failed to add course note.")))

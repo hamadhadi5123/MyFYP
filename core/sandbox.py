@@ -7,6 +7,7 @@ preventing dangerous system operations, file I/O, network calls, and arbitrary i
 from typing import Tuple, Dict, Any, Optional
 import ast
 import copy
+import io
 import pandas as pd
 import numpy as np
 
@@ -33,6 +34,7 @@ SAFE_BUILTINS = {
     "sorted": sorted,
     "isinstance": isinstance,
     "type": type,
+    "print": print,
     "True": True,
     "False": False,
     "None": None,
@@ -104,23 +106,41 @@ def validate_code_safety(code_str: str) -> Tuple[bool, Optional[str]]:
     return True, None
 
 
-def execute_student_pandas_code(
+MAX_SANDBOX_STDOUT_CHARS = 16384
+
+
+def _make_sandbox_print(stdout_buffer: io.StringIO):
+    """Return an isolated print() builtin that writes only to stdout_buffer."""
+    def _safe_print(*args, sep: str = " ", end: str = "\n", **_kwargs):
+        # Ignore custom file/flush targets so student code cannot touch external streams
+        if stdout_buffer.tell() >= MAX_SANDBOX_STDOUT_CHARS:
+            return
+        text = str(sep).join(str(a) for a in args) + str(end)
+        remaining = MAX_SANDBOX_STDOUT_CHARS - stdout_buffer.tell()
+        stdout_buffer.write(text[:remaining])
+    return _safe_print
+
+
+def execute_student_pandas_code_with_output(
     code_str: str,
     df: pd.DataFrame
-) -> Tuple[bool, Any, Optional[pd.DataFrame], str]:
+) -> Tuple[bool, Any, Optional[pd.DataFrame], str, str]:
     """
-    Safely executes student code in an isolated dictionary namespace.
+    Safely executes student code in an isolated dictionary namespace and captures stdout.
     Passes a deep copy of 'df', plus 'pd' and 'np'.
-    Returns (success: bool, return_or_last_val: Any, resulting_df: pd.DataFrame, message: str).
+    Returns (success, return_or_last_val, resulting_df, message, captured_stdout).
     """
     is_safe, safety_error = validate_code_safety(code_str)
     if not is_safe:
-        return False, None, None, f"🛡️ **Safety Sandbox Block:** {safety_error}"
+        return False, None, None, f"🛡️ **Safety Sandbox Block:** {safety_error}", ""
 
-    # Prepare isolated environment
+    # Prepare isolated environment with per-call captured print()
     working_df = df.copy(deep=True)
+    stdout_buffer = io.StringIO()
+    scoped_builtins = dict(SAFE_BUILTINS)
+    scoped_builtins["print"] = _make_sandbox_print(stdout_buffer)
     execution_scope = {
-        "__builtins__": SAFE_BUILTINS,
+        "__builtins__": scoped_builtins,
         "pd": pd,
         "np": np,
         "df": working_df,
@@ -140,25 +160,42 @@ def execute_student_pandas_code(
 
             exec(exec_code, execution_scope)
             last_val = eval(eval_code, execution_scope)
+            # Preserve explicit `result = ...` when trailing expression is print(...) (returns None)
+            if last_val is None:
+                last_val = execution_scope.get("result", None)
         else:
             exec_code = compile(tree, filename="<student_code>", mode="exec")
             exec(exec_code, execution_scope)
             last_val = execution_scope.get("result", None)
 
         resulting_df = execution_scope.get("df", working_df)
-        return True, last_val, resulting_df, "Execution successful."
+        return True, last_val, resulting_df, "Execution successful.", stdout_buffer.getvalue()
 
     except Exception as e:
         err_type = type(e).__name__
         err_msg = str(e)
+        captured = stdout_buffer.getvalue()
         if "chained assignment" in err_msg.lower() or "chainedassignmenterror" in err_type.lower():
             pedagogical_hint = (
                 "\n💡 **Pedagogical Tip:** Modern Pandas uses Copy-on-Write. "
                 "Instead of `df['col'].fillna(..., inplace=True)`, write `df['col'] = df['col'].fillna(...)` "
                 "or `df.fillna({'col': ...}, inplace=True)`."
             )
-            return False, None, None, f"⚠️ **Runtime Error ({err_type}):** {err_msg}{pedagogical_hint}"
-        return False, None, None, f"⚠️ **Runtime Error ({err_type}):** {err_msg}"
+            return False, None, None, f"⚠️ **Runtime Error ({err_type}):** {err_msg}{pedagogical_hint}", captured
+        return False, None, None, f"⚠️ **Runtime Error ({err_type}):** {err_msg}", captured
+
+
+def execute_student_pandas_code(
+    code_str: str,
+    df: pd.DataFrame
+) -> Tuple[bool, Any, Optional[pd.DataFrame], str]:
+    """
+    Safely executes student code in an isolated dictionary namespace.
+    Passes a deep copy of 'df', plus 'pd' and 'np'.
+    Returns (success: bool, return_or_last_val: Any, resulting_df: pd.DataFrame, message: str).
+    """
+    success, last_val, resulting_df, msg, _stdout = execute_student_pandas_code_with_output(code_str, df)
+    return success, last_val, resulting_df, msg
 
 
 def evaluate_student_code_submission(

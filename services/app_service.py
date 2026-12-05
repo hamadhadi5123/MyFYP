@@ -10,6 +10,8 @@ import os
 import sys
 import time
 import math
+import uuid
+import shutil
 import hashlib
 from pathlib import Path
 from typing import Dict, Any, List, Optional, Tuple, Union
@@ -41,6 +43,14 @@ from ai.dataset_context import DatasetContext
 from ai.response_validator import ResponseValidator
 from ai.language_detector import LanguageDetector
 from ai.user_code_runner import UserCodeRunner, CodeRunResult
+from ai.copilot_assistant import (
+    analyze_copilot_intent,
+    build_student_paper_refusal,
+    build_teacher_paper_lookup_response,
+    generate_faculty_paper,
+    answer_dataset_fact,
+    answer_general_concept_offline,
+)
 from services.policy import AccessPolicy, Role
 from services.trace import TraceLogger
 
@@ -65,8 +75,18 @@ class AppService:
         self.active_dataframe: Optional[pd.DataFrame] = None
         self.active_dataset_meta: Optional[Dict[str, Any]] = None
         self.active_probe: Optional[Dict[str, Any]] = None
+        self._uploaded_dataframe: Optional[pd.DataFrame] = None
+        self._uploaded_dataset_meta: Optional[Dict[str, Any]] = None
+        self._uploaded_df_revision: int = 0
+        self._custom_tasks_by_skill: Dict[str, Dict[str, Any]] = {}
         self._mem_conn: Optional[sqlite3.Connection] = None
         self._rag_engine: Optional[Any] = None
+        self._recent_variants: Dict[str, List[str]] = {}
+        self._skill_solved_counts: Dict[str, int] = {}
+        self._solved_probe_ids: set[str] = set()
+        self._faculty_papers: List[Dict[str, Any]] = []
+        self._probe_copilot_assisted: Dict[str, str] = {}
+        self._copilot_generated_snippets: Dict[str, List[str]] = {}
         
         # Default AI provider (Groq or Gemini based on stored key)
         if KeyringVault.get_api_key("groq"):
@@ -133,8 +153,15 @@ class AppService:
     ):
         """Execute hybrid BM25 + Dense SVD + RRF retrieval across stored & live dataset chunks."""
         clean_skill = (skill_code or "S1").split(":")[0].strip().upper()
+        user = self.get_current_user()
+        user_role = (user.get("role") or "student").strip().lower() if user else "student"
+        user_email = (user.get("email") or "").strip().lower() if user else ""
+        if user_email == "muhammadhamadasghar@gmail.com":
+            user_role = "admin"
         df, _ = self.get_active_dataset()
-        task = self.active_probe if (self.active_probe and self.active_probe.get("skill_code") == clean_skill) else ProbeGenerator.generate_probe(clean_skill)
+        task = self.get_current_task(clean_skill) if self._uploaded_dataframe is not None else (
+            self.active_probe if (self.active_probe and self.active_probe.get("skill_code") == clean_skill) else ProbeGenerator.generate_probe(clean_skill)
+        )
         return self.rag_engine.retrieve(
             query=query,
             skill_code=clean_skill,
@@ -142,6 +169,7 @@ class AppService:
             task_context=task,
             top_k=top_k,
             include_live_dataset=include_live_dataset,
+            user_role=user_role,
         )
 
     def ingest_rag_file(
@@ -369,6 +397,16 @@ class AppService:
         self.active_dataframe = None
         self.active_dataset_meta = None
         self.active_probe = None
+        self._uploaded_dataframe = None
+        self._uploaded_dataset_meta = None
+        self._uploaded_df_revision = 0
+        self._custom_tasks_by_skill.clear()
+        self._recent_variants.clear()
+        self._skill_solved_counts.clear()
+        self._solved_probe_ids.clear()
+        self._faculty_papers.clear()
+        self._probe_copilot_assisted.clear()
+        self._copilot_generated_snippets.clear()
 
     def is_authenticated(self) -> bool:
         """Return True if session is authenticated."""
@@ -453,26 +491,45 @@ class AppService:
     # Dataset Management
     # -------------------------------------------------------------------------
     def upload_dataset(self, file_path_or_name: str, df: Optional[pd.DataFrame] = None) -> Tuple[bool, str, Optional[int]]:
-        """Upload and register a dataset for the active user."""
+        """Upload and register a CSV or Excel dataset (including large datasets) for the active user."""
         user = self.get_current_user()
         if not user:
             return False, "User not authenticated.", None
 
         conn = self.get_connection()
         try:
+            from data_engine.dataset_loader import load_dataset
             repo = DatasetRepository(conn)
             p = Path(file_path_or_name)
-            name = p.stem
+            name = p.stem or p.name
+            ext = (p.suffix or ".csv").lower().lstrip(".")
 
             if df is None:
-                if p.exists():
-                    df = pd.read_csv(p)
-                else:
+                if not p.exists():
                     return False, f"File {file_path_or_name} not found.", None
+                f_size = int(p.stat().st_size)
+                if f_size > config.MAX_UPLOAD_SIZE_BYTES:
+                    max_mb = int(config.MAX_UPLOAD_SIZE_BYTES / (1024 * 1024))
+                    return False, f"File size exceeds maximum {max_mb} MB limit.", None
+                df = load_dataset(p)
+            else:
+                df = df.copy()
+                if df.empty or len(df.columns) == 0:
+                    return False, "Dataset is empty. Cannot upload 0 rows or 0 columns.", None
 
-            # Persist dataset to storage directory
-            stored_file = config.UPLOADS_DIR / f"{user['id']}_{int(time.time())}_{p.name}"
-            df.to_csv(stored_file, index=False)
+            config.UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+            safe_stem = "".join(ch if ch.isalnum() or ch in ("-", "_") else "_" for ch in name)[:64] or "dataset"
+            stored_file = config.UPLOADS_DIR / f"{user['id']}_{int(time.time())}_{uuid.uuid4().hex[:6]}_{safe_stem}.csv"
+
+            # Fast direct file copy for existing CSVs (avoids expensive re-serialization on huge files)
+            if p.exists() and p.suffix.lower() == ".csv" and len(df.columns) > 0:
+                try:
+                    if p.resolve() != stored_file.resolve():
+                        shutil.copy2(p, stored_file)
+                except Exception:
+                    df.to_csv(stored_file, index=False)
+            else:
+                df.to_csv(stored_file, index=False)
 
             row_cnt, col_cnt = df.shape
             dataset_id = repo.create_dataset(
@@ -480,60 +537,117 @@ class AppService:
                 name=name,
                 original_filename=p.name,
                 stored_path=str(stored_file),
-                file_type="csv",
+                file_type=ext or "csv",
                 row_count=row_cnt,
                 column_count=col_cnt,
             )
 
-            # Set as active dataset
-            self.active_dataframe = df
-            self.active_dataset_meta = {
+            # Activate uploaded dataset across Dataset Manager AND all S1-S6 Co-Pilot skills
+            meta = {
                 "id": dataset_id,
                 "name": name,
                 "rows": row_cnt,
                 "cols": col_cnt,
                 "path": str(stored_file),
+                "is_uploaded": True,
             }
-            return True, f"Dataset '{name}' loaded ({row_cnt} rows, {col_cnt} cols).", dataset_id
+            self._uploaded_dataframe = df.copy()
+            self._uploaded_dataset_meta = dict(meta)
+            self._uploaded_df_revision += 1
+            self._custom_tasks_by_skill.clear()
+            self.active_dataframe = self._uploaded_dataframe
+            self.active_dataset_meta = dict(meta)
+            self.active_probe = None
+
+            return True, f"Dataset '{name}' loaded ({row_cnt:,} rows, {col_cnt} cols).", dataset_id
         except Exception as ex:
             return False, f"Upload failed: {str(ex)}", None
         finally:
             self._close_conn_if_needed(conn)
 
+    @staticmethod
+    def _get_effective_role(user: Optional[Dict[str, Any]]) -> str:
+        """Resolve normalized effective role ('student', 'instructor', or 'admin')."""
+        if not user:
+            return "student"
+        email = (user.get("email") or "").strip().lower()
+        if email == "muhammadhamadasghar@gmail.com":
+            return "admin"
+        role = str(user.get("role") or "student").strip().lower()
+        return role if role in ("student", "instructor", "admin") else "student"
+
     def list_user_datasets(self) -> List[Dict[str, Any]]:
-        """List all datasets owned by active user."""
+        """List datasets per RBAC: Students see only their own; Instructors/Admins see all student datasets."""
         user = self.get_current_user()
         if not user:
             return []
+        role = self._get_effective_role(user)
         conn = self.get_connection()
         try:
             repo = DatasetRepository(conn)
+            if role in ("instructor", "admin"):
+                return repo.get_all_with_owners()
             return repo.get_all_for_user(user["id"])
         finally:
             self._close_conn_if_needed(conn)
 
     def set_active_dataset_by_id(self, dataset_id: int) -> bool:
-        """Switch active dataset by ID."""
+        """Switch active dataset by ID enforcing strict student isolation and faculty oversight."""
         user = self.get_current_user()
         if not user:
             return False
+        role = self._get_effective_role(user)
         conn = self.get_connection()
         try:
+            from data_engine.dataset_loader import load_dataset
+            from services.policy import AccessPolicy
             repo = DatasetRepository(conn)
-            record = repo.get_by_id(dataset_id, user["id"])
+            if role in ("instructor", "admin"):
+                record = repo.get_by_id_unrestricted(dataset_id)
+            else:
+                record = repo.get_by_id(dataset_id, user["id"])
             if not record:
                 return False
+            if not AccessPolicy.can_access_dataset(user["id"], role, int(record["user_id"])):
+                return False
 
-            stored_path = record["stored_path"]
-            if Path(stored_path).exists():
-                self.active_dataframe = pd.read_csv(stored_path)
-                self.active_dataset_meta = record
+            stored_path = Path(record["stored_path"])
+            if stored_path.exists():
+                loaded_df = load_dataset(stored_path)
+                row_cnt, col_cnt = loaded_df.shape
+                meta = dict(record)
+                meta["name"] = record.get("name") or record.get("original_filename") or "Uploaded Dataset"
+                meta["rows"] = row_cnt
+                meta["cols"] = col_cnt
+                meta["is_uploaded"] = True
+
+                self._uploaded_dataframe = loaded_df.copy()
+                self._uploaded_dataset_meta = dict(meta)
+                self._uploaded_df_revision += 1
+                self._custom_tasks_by_skill.clear()
+                self.active_dataframe = self._uploaded_dataframe
+                self.active_dataset_meta = dict(meta)
+                self.active_probe = None
                 return True
             return False
         except Exception:
             return False
         finally:
             self._close_conn_if_needed(conn)
+
+    def has_active_uploaded_dataset(self) -> bool:
+        """Return True when a user-uploaded dataset is currently active for S1-S6."""
+        return self._uploaded_dataframe is not None
+
+    def clear_active_uploaded_dataset(self) -> None:
+        """Exit uploaded dataset mode and restore built-in practice sample & probes."""
+        self._uploaded_dataframe = None
+        self._uploaded_dataset_meta = None
+        self._custom_tasks_by_skill.clear()
+        self.active_dataframe = None
+        self.active_dataset_meta = None
+        self.active_probe = None
+        self.get_active_dataset()
 
     def get_active_dataset(self) -> Tuple[Optional[pd.DataFrame], Optional[Dict[str, Any]]]:
         """Return (active_df, active_meta). If none loaded, return fallback sample."""
@@ -568,16 +682,27 @@ class AppService:
                 control_fixed_level=config.CONTROL_FIXED_LEVEL
             )
             state = controller.get_skill_state(user_id, skill_info["id"])
-            prob = float(state.get("p_success", state.get("predicted_prob", 0.50)))
+            prob = float(
+                state.get(
+                    "predicted_probability",
+                    state.get("p_success", state.get("predicted_prob", 0.50)),
+                )
+            )
             level = int(state.get("current_level", 0))
 
             if is_control:
                 level = config.CONTROL_FIXED_LEVEL
 
-            # Calculate live consecutive success streak from attempts history
+            # Calculate live consecutive independent success streak from attempts history
             streak = 0
             history = controller.attempt_repo.get_history_for_user(user_id, skill_info["id"])
             for att in reversed(history):
+                if att.get("evidence_type", "independent_attempt") not in (
+                    "independent_attempt",
+                    "prediction_attempt",
+                    "unaided_probe",
+                ):
+                    continue
                 if att.get("actual_outcome") == 1:
                     streak += 1
                 else:
@@ -653,11 +778,10 @@ class AppService:
         if lang == "roman_urdu":
             if is_educator:
                 return (
-                    f"Wa Alaikum Assalam / Hello! 👋 Main **DataMind Co-Pilot** hoon (**{user_role.title()} Mode**).\n\n"
-                    f"Is waqt aap ke workspace me upper selected skill **`{skill_code}: {skill_name}`** active hai:\n"
-                    f"- **Active Task:** {task_title}" + (f" (Target Column: `{target_col}`)" if target_col else "") + "\n"
+                    f"Wa Alaikum Assalam / Hello! 👋 Main **DataMind Faculty Co-Pilot** hoon (**{user_role.title()} Mode**).\n\n"
+                    f"- **Syllabus Scope:** All 6 Core Skills (`S1`–`S6`) & Teaching Rubrics (Current Topic: `{skill_code}: {skill_name}`)\n"
                     f"- **Active Dataset (`df`):** {shape_str} — Columns: {cols_preview}\n\n"
-                    f"Aap mujh se is skill (`{skill_code}`) ke concept, reference solution, student mistakes, ya teaching rubric ke baare me koi bhi sawal pooch sakte hain!"
+                    f"Aap mujh se kisi bhi skill (`S1`–`S6`) ya all 6 skills ka **Quiz / Exam Paper**, rubric, teaching explanation, ya student dataset ka analysis pooch sakte hain!"
                 )
             return (
                 f"Wa Alaikum Assalam / Hello! 👋 Main **DataMind Co-Pilot** hoon.\n\n"
@@ -667,6 +791,13 @@ class AppService:
                 f"Batayein aap **`{skill_code}`** ke baare me kya samajhna chahte hain ya kis step par madad chahiye?"
             )
         elif lang == "ur":
+            if is_educator:
+                return (
+                    f"وعلیکم السلام! 👋 میں **DataMind Faculty Co-Pilot** ہوں (**{user_role.title()} Mode**).\n\n"
+                    f"- **نصاب:** تمام 6 بنیادی اسکلز (`S1`–`S6`) اور امتحانی پیپر بلڈر\n"
+                    f"- **موجودہ ڈیٹاسیٹ (`df`):** {shape_str}\n\n"
+                    f"آپ کسی بھی اسکل (`S1`–`S6`) کے بارے میں معلومات لے سکتے ہیں، پیپر بنوا سکتے ہیں یا اسٹوڈنٹ کے اپلوڈ کردہ ڈیٹاسیٹ کا تجزیہ کروا سکتے ہیں۔"
+                )
             return (
                 f"السلام علیکم! 👋 میں **DataMind Co-Pilot** ہوں۔\n\n"
                 f"اس وقت اوپر منتخب کردہ اسکل **`{skill_code}: {skill_name}`** فعال ہے:\n"
@@ -677,11 +808,10 @@ class AppService:
 
         if is_educator:
             return (
-                f"Hello! 👋 I'm **DataMind Co-Pilot** (**{user_role.title()} Mode**).\n\n"
-                f"Your workspace is currently focused on **`{skill_code}: {skill_name}`**:\n"
-                f"- **Active Task:** {task_title}" + (f" (Target Column: `{target_col}`)" if target_col else "") + "\n"
+                f"Hello! 👋 I'm **DataMind Faculty Co-Pilot** (**{user_role.title()} Mode**).\n\n"
+                f"- **Curriculum Coverage:** All 6 Core Skills (`S1`–`S6`) • Current Reference: `{skill_code}: {skill_name}`\n"
                 f"- **Active Dataset (`df`):** {shape_str} — Columns: {cols_preview}\n\n"
-                f"What would you like to explore, review, or discuss about **`{skill_code}`**?"
+                f"Ask me to generate a skill-targeted or full 6-skill Quiz/Exam Paper, explain teaching concepts for `S1`–`S6`, or analyze a student's uploaded dataset!"
             )
         return (
             f"Hello! 👋 I'm **DataMind Co-Pilot**.\n\n"
@@ -740,19 +870,16 @@ class AppService:
                 "latency_ms": 0,
             }
 
-        # Sync active task & dataset context to selected skill (ground in custom CSV columns when uploaded)
-        has_custom_dataset = bool(self.active_dataset_meta and self.active_dataset_meta.get("id"))
-        if has_custom_dataset:
-            df, _ = self.get_active_dataset()
+        # Sync active task (students only) & dataset context cleanly
+        if is_educator:
+            df, ds_meta = self.get_active_dataset()
             t_col, g_col = self._resolve_df_columns_for_skill(df, clean_skill)
-            ds_name = self.active_dataset_meta.get("name", "Uploaded Dataset")
             task = {
-                "probe_id": f"custom_{self.active_dataset_meta.get('id')}_{clean_skill}",
                 "skill_code": clean_skill,
-                "title": f"{skill_info.get('name', clean_skill)} on {ds_name}",
+                "title": f"{skill_info.get('name', clean_skill)} — Faculty Reference",
                 "target_column": t_col,
                 "group_column": g_col,
-                "instruction": f"Analyze `{clean_skill}` on dataset `{ds_name}` focusing on column `{t_col}`.",
+                "instruction": "",
             }
         else:
             task = self.get_current_task(clean_skill)
@@ -795,73 +922,176 @@ class AppService:
                 "latency_ms": latency,
             }
 
-        # Layer 2 & Hybrid RAG Retrieval: Ground in Live DataFrame + Verified Curriculum/Docs/Rubrics
+        # Intent & RBAC Analysis: respond to user's ACTUAL question without right-side task hijack
+        has_student_code = bool((not is_educator) and student_code and student_code.strip())
+        intent_info = analyze_copilot_intent(
+            query=clean_prompt,
+            active_skill_code=clean_skill,
+            task_context=task,
+            df=df,
+            user_role=user_role,
+            has_student_code=has_student_code,
+        )
+        query_mode = intent_info["intent"]
+        query_lang = intent_info["lang"]
+
+        # Strict RBAC Guard: Students cannot view teacher papers or generate exam papers/answer keys
+        if query_mode in ("rbac_blocked_paper_leak", "rbac_blocked_paper_gen"):
+            refusal_text = build_student_paper_refusal(query_mode, lang=query_lang)
+            latency = int((time.time() - start_t) * 1000)
+            TraceLogger.log_interaction(
+                user_id=user_id,
+                level=level,
+                model="rbac_guard",
+                prompt=clean_prompt,
+                tokens_in=0,
+                tokens_out=int(len(refusal_text) / 4),
+                latency_ms=latency,
+                leak_detected=False,
+                regenerated=False,
+                fallback_used=False,
+            )
+            return {
+                "response": refusal_text,
+                "level": level,
+                "modality": modality,
+                "validator_passed": False,
+                "cache_hit": False,
+                "latency_ms": latency,
+                "rag_citations": [],
+                "rbac_blocked": True,
+            }
+
+        if query_mode == "teacher_paper_lookup":
+            lookup_text = build_teacher_paper_lookup_response(self._faculty_papers, lang=query_lang)
+            latency = int((time.time() - start_t) * 1000)
+            TraceLogger.log_interaction(
+                user_id=user_id,
+                level=0,
+                model="verified_paper_registry",
+                prompt=clean_prompt,
+                tokens_in=0,
+                tokens_out=int(len(lookup_text) / 4),
+                latency_ms=latency,
+                leak_detected=False,
+                regenerated=False,
+                fallback_used=False,
+            )
+            return {
+                "response": lookup_text,
+                "level": 0,
+                "modality": modality,
+                "validator_passed": True,
+                "cache_hit": False,
+                "latency_ms": latency,
+                "rag_citations": [],
+            }
+
+        effective_skill = intent_info.get("effective_skill", clean_skill)
+        attach_task = bool(intent_info.get("attach_workspace_task", True))
+        paper_skills = intent_info.get("paper_skills")
+        effective_skill_info = SKILL_MAP.get(effective_skill, skill_info)
+        if not is_educator and effective_skill in SKILL_MAP and effective_skill != clean_skill:
+            effective_level = self.get_dial_state(effective_skill)["level"]
+        else:
+            effective_level = level
+
+        rag_skill = (
+            effective_skill
+            if effective_skill in SKILL_MAP
+            else (paper_skills[0] if paper_skills else "GENERAL")
+        )
+
+        # Layer 2 & Role-Filtered Hybrid RAG Retrieval
         rag_res = self.rag_engine.retrieve(
             query=clean_prompt,
-            skill_code=clean_skill,
+            skill_code=rag_skill if query_mode != "general_concept" else "GENERAL",
             df=df,
-            task_context=task,
+            task_context=task if attach_task else None,
             top_k=4,
-            include_live_dataset=(df is not None),
+            include_live_dataset=(df is not None and query_mode != "paper_generation"),
+            user_role=user_role,
         )
-        rag_sig = f"{df_sig}_r{rag_res.metrics.get('total_indexed_chunks', 0)}"
+        rag_sig = f"{df_sig}_r{rag_res.metrics.get('total_indexed_chunks', 0)}_{query_mode}_{effective_skill}"
 
-        # Layer 6: Explanation Cache Check (skip when reviewing student_code to avoid stale reviews)
+        # Layer 6: Explanation Cache Check (isolated per conn; skip in offline/paper/fact modes)
+        use_cache = (
+            (not student_code)
+            and (self.get_active_provider() != "offline")
+            and (query_mode not in ("paper_generation", "dataset_fact"))
+        )
         cached_resp = (
             ExplanationCache.get(
-                clean_skill,
+                effective_skill,
                 modality,
                 rag_sig,
+                conn=self._mem_conn,
                 query=clean_prompt,
-                autonomy_level=level,
+                autonomy_level=effective_level,
                 user_role=user_role,
             )
-            if not student_code
+            if use_cache
             else None
         )
-        if cached_resp and level in (0, 1) and not student_code:
+        if cached_resp and effective_level in (0, 1) and use_cache:
+            self._record_copilot_assistance(
+                skill_code=clean_skill,
+                probe_id=task.get("probe_id") if task else None,
+                query_mode=query_mode,
+                attach_task=attach_task,
+                response_text=cached_resp,
+                is_educator=is_educator,
+            )
             latency = int((time.time() - start_t) * 1000)
             return {
                 "response": cached_resp,
-                "level": level,
+                "level": effective_level,
                 "modality": modality,
                 "validator_passed": True,
                 "cache_hit": True,
                 "latency_ms": latency,
                 "rag_citations": rag_res.citations,
                 "rag_metrics": rag_res.metrics,
+                "query_mode": query_mode,
             }
 
-        # Prepare task metadata (never expose reference_solution to student prompts)
-        task_ctx_for_prompt = {
-            "title": task.get("title", ""),
-            "target_column": task.get("target_column", ""),
-            "instruction": task.get("instruction", ""),
-        }
-        if is_educator and task.get("reference_solution"):
-            task_ctx_for_prompt["reference_solution"] = task["reference_solution"]
+        # Prepare task metadata ONLY when query actually targets the right-side workspace task
+        task_ctx_for_prompt: Optional[Dict[str, Any]] = None
+        if attach_task and task:
+            task_ctx_for_prompt = {
+                "title": task.get("title", ""),
+                "target_column": task.get("target_column", ""),
+                "instruction": task.get("instruction", ""),
+            }
+            if (is_educator or effective_level == 0) and task.get("reference_solution"):
+                task_ctx_for_prompt["reference_solution"] = task["reference_solution"]
 
-        # Layer 1: Prompt Builder (Injecting Verified RAG Context)
+        # Layer 1: Prompt Builder (Query-First + Anti-Hallucination + Paper Architect)
         system_prompt = PromptBuilder.build_system_prompt(
-            autonomy_level=level,
-            skill_code=clean_skill,
-            dataset_summary=df_context,
+            autonomy_level=effective_level,
+            skill_code=rag_skill,
+            dataset_summary=df_context if query_mode != "paper_generation" else "",
             modality=modality,
-            skill_name=skill_info.get("name", ""),
+            skill_name=effective_skill_info.get("name", ""),
             task_context=task_ctx_for_prompt,
             user_role=user_role,
             rag_context=rag_res.context_text,
+            query_mode=query_mode,
+            paper_skills=paper_skills,
         )
 
         user_content = clean_prompt
-        if student_code and not is_educator:
+        if student_code and not is_educator and attach_task:
             user_content += f"\n\n### Student-Submitted Code:\n```python\n{student_code}\n```"
-        elif is_educator and task.get("reference_solution"):
-            user_content += (
-                "\n\n### Workspace Reference Solution (For Instructor Context Only — "
-                "Do NOT treat this as student-submitted homework):\n"
-                f"```python\n{task['reference_solution']}\n```"
+        elif (is_educator or effective_level == 0) and attach_task and task.get("reference_solution"):
+            ref_heading = (
+                "### Workspace Reference Solution (For Instructor Context Only — "
+                "Do NOT treat this as student-submitted homework):"
+                if is_educator
+                else "### Exact Verified Workspace Reference Solution (Level 0 Direct Instruction — "
+                "Provide ONE clean, immediately runnable ```python``` block operating directly on `df` matching this verified ground truth):"
             )
+            user_content += f"\n\n{ref_heading}\n```python\n{task['reference_solution']}\n```"
 
         # Layer 7: Model Router
         active_provider = self.get_active_provider()
@@ -869,8 +1099,8 @@ class AppService:
 
         target_route = ModelRouter.route(
             query=clean_prompt,
-            skill_code=clean_skill,
-            autonomy_level=level,
+            skill_code=rag_skill,
+            autonomy_level=effective_level,
             has_cloud_key=has_key,
         )
 
@@ -888,22 +1118,69 @@ class AppService:
 
         if fallback_used:
             raw_output = self._generate_pedagogical_fallback(
-                clean_skill,
-                level,
+                rag_skill,
+                effective_level,
                 modality,
                 query=clean_prompt,
-                task_context=task,
+                task_context=(task if attach_task else None),
                 df=df,
                 user_role=user_role,
                 rag_chunks=rag_res.chunks,
+                query_mode=query_mode,
+                paper_skills=paper_skills,
             )
+        elif (
+            query_mode == "workspace_task"
+            and attach_task
+            and (is_educator or effective_level == 0)
+            and task
+            and task.get("reference_solution")
+            and task.get("df") is not None
+        ):
+            # Post-Generation Sandbox Gate: verify LLM solution actually passes the workspace evaluator
+            from ai.response_validator import extract_code_blocks
+            code_blocks = extract_code_blocks(raw_output)
+            has_verified_block = False
+            if "pd.DataFrame" not in raw_output and "read_csv" not in raw_output:
+                for blk in code_blocks:
+                    chk = UserCodeRunner.evaluate_code(
+                        code_str=blk,
+                        df=task["df"].copy(),
+                        expected_scalar=task.get("expected_scalar"),
+                        target_column=task.get("target_column"),
+                        validation_spec=task.get("validation_spec"),
+                    )
+                    if chk.success and chk.is_correct:
+                        has_verified_block = True
+                        break
+            if not has_verified_block:
+                raw_output = self._generate_pedagogical_fallback(
+                    rag_skill,
+                    0,
+                    modality,
+                    query=clean_prompt,
+                    task_context=task,
+                    df=df,
+                    user_role=user_role,
+                    rag_chunks=rag_res.chunks,
+                    query_mode=query_mode,
+                    paper_skills=paper_skills,
+                )
+
+        if query_mode == "paper_generation" and is_educator and raw_output:
+            self._faculty_papers.append({
+                "paper_id": f"PAPER-{len(self._faculty_papers) + 1}",
+                "title": f"Faculty Quiz ({', '.join(paper_skills or ['ALL'])})",
+                "skills": list(paper_skills or SKILL_MAP.keys()),
+                "content": raw_output,
+            })
 
         # Layer 7: Response Validation (Anti-Leak for Students; Statistical Rigor for All)
         validator = ResponseValidator()
         val_result = validator.validate(
             text=raw_output,
-            autonomy_level=0 if is_educator else level,
-            task_type=clean_skill,
+            autonomy_level=0 if is_educator else effective_level,
+            task_type=rag_skill,
             has_code_block=("```" in raw_output),
         )
 
@@ -913,24 +1190,34 @@ class AppService:
         # Layer 5: Output PII Guardrail Redaction
         _, sanitized_text, _ = GuardrailPipeline.redact_output(final_text)
 
-        # Layer 6: Cache Update if passed (only cache concept/explanation responses without student code)
-        if not leak_detected and not fallback_used and not student_code:
+        # Layer 6: Cache Update if passed
+        if not leak_detected and not fallback_used and use_cache:
             ExplanationCache.set(
-                clean_skill,
+                effective_skill,
                 modality,
                 sanitized_text,
                 rag_sig,
+                conn=self._mem_conn,
                 query=clean_prompt,
-                autonomy_level=level,
+                autonomy_level=effective_level,
                 user_role=user_role,
             )
 
         latency = int((time.time() - start_t) * 1000)
 
+        self._record_copilot_assistance(
+            skill_code=clean_skill,
+            probe_id=task.get("probe_id") if task else None,
+            query_mode=query_mode,
+            attach_task=attach_task,
+            response_text=sanitized_text,
+            is_educator=is_educator,
+        )
+
         # Layer 8: Observability Trace Logging
         TraceLogger.log_interaction(
             user_id=user_id,
-            level=level,
+            level=effective_level,
             model=res.model,
             prompt=clean_prompt,
             tokens_in=res.tokens_in,
@@ -943,13 +1230,14 @@ class AppService:
 
         return {
             "response": sanitized_text,
-            "level": level,
+            "level": effective_level,
             "modality": modality,
             "validator_passed": not leak_detected,
             "cache_hit": False,
             "latency_ms": latency,
             "rag_citations": rag_res.citations,
             "rag_metrics": rag_res.metrics,
+            "query_mode": query_mode,
         }
 
     @staticmethod
@@ -1024,8 +1312,31 @@ class AppService:
         df: Optional[pd.DataFrame] = None,
         user_role: str = "student",
         rag_chunks: Optional[List[Dict[str, Any]]] = None,
+        query_mode: str = "workspace_task",
+        paper_skills: Optional[List[str]] = None,
     ) -> str:
-        """Deterministic, strictly skill-grounded offline pedagogical fallback (Zero Hallucination)."""
+        """Deterministic, query-aware offline response engine (RBAC + Zero Hallucination)."""
+        lang = LanguageDetector.detect(query)
+        is_educator = (user_role or "student").strip().lower() in ("instructor", "admin")
+
+        if query_mode in ("rbac_blocked_paper_leak", "rbac_blocked_paper_gen"):
+            return build_student_paper_refusal(query_mode, lang=lang)
+        if query_mode == "teacher_paper_lookup":
+            return build_teacher_paper_lookup_response(self._faculty_papers, lang=lang)
+        if query_mode == "paper_generation":
+            if not is_educator:
+                return build_student_paper_refusal("rbac_blocked_paper_gen", lang=lang)
+            paper_md, _ = generate_faculty_paper(
+                paper_skills or list(SKILL_MAP.keys()),
+                query=query,
+                lang=lang,
+            )
+            return paper_md
+        if query_mode == "dataset_fact":
+            return answer_dataset_fact(query, df, lang=lang)
+        if query_mode == "general_concept":
+            return answer_general_concept_offline(query, rag_chunks=rag_chunks, df=df, lang=lang)
+
         clean_code = (skill_code or "S1").split(":")[0].strip().upper()
         skill_info = SKILL_MAP.get(clean_code, SKILL_MAP["S1"])
         skill_name = skill_info["name"]
@@ -1132,6 +1443,9 @@ class AppService:
             },
         }
         spec = skill_specs.get(clean_code, skill_specs["S1"])
+        if task_context and task_context.get("skeleton"):
+            spec = dict(spec)
+            spec["skeleton"] = task_context["skeleton"]
         lang = LanguageDetector.detect(query)
         is_educator = (user_role or "student").strip().lower() in ("instructor", "admin")
 
@@ -1281,11 +1595,63 @@ class AppService:
     # -------------------------------------------------------------------------
     # Tasks & Safe Code Execution (Phase 3 & Phase 4)
     # -------------------------------------------------------------------------
+    def _generate_probe_for_skill(
+        self,
+        skill_code: str,
+        dial_state: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        """Generate a progressively scaled, non-repeating task probe for the skill."""
+        clean_skill = (skill_code or "S1").split(":")[0].strip().upper()
+        state = dial_state or self.get_dial_state(clean_skill)
+        level = int(state.get("level", 0))
+        solved = int(self._skill_solved_counts.get(clean_skill, 0))
+        recent = self._recent_variants.get(clean_skill, [])
+        return ProbeGenerator.generate_probe(
+            skill_code=clean_skill,
+            autonomy_level=level,
+            exclude_variants=recent[-12:],
+            solved_count=solved,
+        )
+
     def get_current_task(self, skill_code: str = "S1") -> Dict[str, Any]:
-        """Fetch or generate active interactive transfer probe."""
-        if self.active_probe is None or self.active_probe.get("skill_code") != skill_code:
-            self.active_probe = ProbeGenerator.generate_probe(skill_code)
-            # Set active df to probe df
+        """Fetch or generate active S1-S6 task, bound to uploaded dataset when present."""
+        clean_skill = (skill_code or "S1").split(":")[0].strip().upper()
+
+        if self._uploaded_dataframe is not None:
+            meta = self._uploaded_dataset_meta or {}
+            cached = self._custom_tasks_by_skill.get(clean_skill)
+            if (
+                cached is None
+                or cached.get("probe_id") in self._solved_probe_ids
+                or cached.get("_revision") != self._uploaded_df_revision
+            ):
+                state = self.get_dial_state(clean_skill)
+                task = ProbeGenerator.generate_probe_from_dataframe(
+                    df=self._uploaded_dataframe,
+                    skill_code=clean_skill,
+                    dataset_name=meta.get("name", "Uploaded Dataset"),
+                    dataset_id=meta.get("id"),
+                    autonomy_level=int(state.get("level", 0)),
+                    solved_count=int(self._skill_solved_counts.get(clean_skill, 0)),
+                    exclude_variants=self._recent_variants.get(clean_skill, [])[-12:],
+                    revision=self._uploaded_df_revision,
+                )
+                task["_revision"] = self._uploaded_df_revision
+                self._custom_tasks_by_skill[clean_skill] = task
+
+            current_task = self._custom_tasks_by_skill[clean_skill]
+            self.active_probe = current_task
+            self.active_dataframe = self._uploaded_dataframe
+            self.active_dataset_meta = dict(meta) if meta else self.active_dataset_meta
+            return current_task
+
+        if (
+            self.active_probe is None
+            or self.active_probe.get("skill_code") != clean_skill
+            or self.active_probe.get("probe_id") in self._solved_probe_ids
+        ):
+            self.active_probe = self._generate_probe_for_skill(clean_skill)
+            # Set active df to probe df in built-in practice mode
             self.active_dataframe = self.active_probe["df"].copy()
             self.active_dataset_meta = {
                 "name": self.active_probe["title"],
@@ -1299,10 +1665,14 @@ class AppService:
         self,
         code_str: str,
         expected_scalar: Optional[Any] = None,
-        target_column: Optional[str] = None
+        target_column: Optional[str] = None,
+        validation_spec: Optional[Dict[str, Any]] = None,
+        source_df: Optional[pd.DataFrame] = None,
     ) -> CodeRunResult:
         """Execute student code in subprocess sandbox."""
-        df, _ = self.get_active_dataset()
+        df = source_df.copy() if source_df is not None else None
+        if df is None:
+            df, _ = self.get_active_dataset()
         if df is None:
             df = pd.DataFrame({"A": [1, 2, 3]})
 
@@ -1311,13 +1681,88 @@ class AppService:
             df=df,
             expected_scalar=expected_scalar,
             target_column=target_column,
+            validation_spec=validation_spec,
         )
 
-        # Update active dataframe if execution succeeded
-        if result.success and result.resulting_df is not None:
+        # Update active dataframe only when operating standalone or when verified correct
+        if source_df is None and result.success and result.is_correct and result.resulting_df is not None:
             self.active_dataframe = result.resulting_df
 
         return result
+
+    @staticmethod
+    def _normalize_code_snippet(code_str: str) -> str:
+        """Normalize Python code for robust copy-paste overlap detection across comments and spacing."""
+        lines = []
+        for raw_ln in (code_str or "").splitlines():
+            clean_ln = raw_ln.split("#", 1)[0].strip()
+            if clean_ln:
+                lines.append(" ".join(clean_ln.split()).replace('"', "'"))
+        return "\n".join(lines)
+
+    def _record_copilot_assistance(
+        self,
+        skill_code: str,
+        probe_id: Optional[str],
+        query_mode: str,
+        attach_task: bool,
+        response_text: str,
+        is_educator: bool,
+    ) -> None:
+        """Record whenever Co-Pilot gives a student task guidance or runnable code blocks."""
+        if is_educator or query_mode in (
+            "paper_generation",
+            "rbac_blocked_paper_leak",
+            "rbac_blocked_paper_gen",
+            "teacher_paper_lookup",
+        ):
+            return
+
+        from ai.response_validator import extract_code_blocks
+        blocks = extract_code_blocks(response_text or "")
+        if blocks:
+            bucket = self._copilot_generated_snippets.setdefault(skill_code, [])
+            for blk in blocks:
+                norm = self._normalize_code_snippet(blk)
+                if len(norm) >= 12 and norm not in bucket:
+                    bucket.append(norm)
+            if len(bucket) > 30:
+                del bucket[:-30]
+
+        if not probe_id:
+            return
+        if blocks and (attach_task or query_mode in ("workspace_task", "skill_topic", "dataset_fact")):
+            self._probe_copilot_assisted[probe_id] = "solution_assisted_attempt"
+        elif query_mode == "workspace_task" or attach_task:
+            self._probe_copilot_assisted.setdefault(probe_id, "hint_assisted_attempt")
+
+    def _classify_attempt_evidence(
+        self,
+        skill_code: str,
+        probe_id: Optional[str],
+        code_str: str,
+        assisted: Optional[bool] = None,
+    ) -> str:
+        """Determine whether a submitted solution is genuinely independent or Co-Pilot-assisted."""
+        if assisted is True:
+            return "solution_assisted_attempt"
+        if assisted is False:
+            return "independent_attempt"
+
+        if probe_id and probe_id in self._probe_copilot_assisted:
+            return self._probe_copilot_assisted[probe_id]
+
+        norm_sub = self._normalize_code_snippet(code_str)
+        if len(norm_sub) >= 12:
+            candidates = list(self._copilot_generated_snippets.get(skill_code, []))
+            for other_sk, other_snips in self._copilot_generated_snippets.items():
+                if other_sk != skill_code:
+                    candidates.extend(other_snips)
+            for snip in candidates:
+                if norm_sub == snip or (len(snip) >= 15 and snip in norm_sub) or (len(norm_sub) >= 15 and norm_sub in snip):
+                    return "solution_assisted_attempt"
+
+        return "independent_attempt"
 
     def submit_task_attempt(
         self,
@@ -1325,15 +1770,28 @@ class AppService:
         code_str: str,
         confidence: int = 3,
         modality_used: Optional[str] = None,
+        assisted: Optional[bool] = None,
     ) -> Dict[str, Any]:
         """
-        Evaluate task attempt, update Autonomy Dial, and update Bandit rewards.
+        Evaluate task attempt, update Autonomy Dial strictly on independent solves, and update Bandit rewards.
+        Co-Pilot-assisted or copy-pasted attempts do NOT inflate Autonomy Level or P(Success).
         """
-        task = self.get_current_task(skill_code)
+        clean_skill = (skill_code or "S1").split(":")[0].strip().upper()
+        task = self.get_current_task(clean_skill)
+        evidence_type = self._classify_attempt_evidence(
+            skill_code=clean_skill,
+            probe_id=task.get("probe_id"),
+            code_str=code_str,
+            assisted=assisted,
+        )
+        is_independent = evidence_type in ("independent_attempt", "prediction_attempt", "unaided_probe")
+
         run_res = self.run_student_code(
             code_str=code_str,
             expected_scalar=task.get("expected_scalar"),
             target_column=task.get("target_column"),
+            validation_spec=task.get("validation_spec"),
+            source_df=task["df"],
         )
 
         user = self.get_current_user()
@@ -1351,52 +1809,100 @@ class AppService:
                 "is_correct": run_res.is_correct,
                 "error": run_res.error,
                 "stdout": run_res.stdout,
+                "evidence_type": "preview",
+                "is_independent": False,
                 "dial_update": {"level": 0, "probability": 0.0, "is_promoted": False, "is_demoted": False},
                 "new_dial": {"level": 0, "probability": 0.0},
+                "task_rotated": False,
+                "next_task": task,
             }
 
         conn = self.get_connection()
         try:
-            skill_info = SKILL_MAP.get(skill_code.upper(), SKILL_MAP["S1"])
+            skill_info = SKILL_MAP.get(clean_skill, SKILL_MAP["S1"])
             controller = AutonomyController(
                 conn,
                 fading_enabled=not is_control,
                 control_fixed_level=config.CONTROL_FIXED_LEVEL,
             )
 
-            # Record attempt in Learner Model
+            # Record attempt in Learner Model; assisted attempts preserve state without inflating mastery
             dial_record = controller.record_attempt(
                 user_id=user_id,
                 skill_id=skill_info["id"],
                 actual_outcome=1 if run_res.is_correct else 0,
-                autonomy_level=self.get_dial_state(skill_code)["level"],
+                autonomy_level=self.get_dial_state(clean_skill)["level"],
                 student_confidence=confidence,
                 score=1.0 if run_res.is_correct else 0.0,
                 time_taken=round(run_res.execution_time_ms / 1000.0, 2),
-                evidence_type="independent_attempt",
+                evidence_type=evidence_type,
+                task_difficulty=int(task.get("difficulty", 2)),
             )
 
             # Part B: Update Bandit Reward if modality was used
             if modality_used:
                 ExplanationBandit.update_reward(
                     user_id=user_id,
-                    skill_code=skill_code,
+                    skill_code=clean_skill,
                     modality=modality_used,
                     success=run_res.is_correct,
                     conn=conn,
                 )
 
-            # Refresh active probe if correct
+            new_dial = self.get_dial_state(clean_skill)
+
             if run_res.is_correct:
-                self.active_probe = None
+                if task.get("probe_id"):
+                    self._solved_probe_ids.add(task["probe_id"])
+                if task.get("variant_key"):
+                    self._recent_variants.setdefault(clean_skill, []).append(task["variant_key"])
+                self._skill_solved_counts[clean_skill] = self._skill_solved_counts.get(clean_skill, 0) + 1
+
+                if self._uploaded_dataframe is not None:
+                    # Persist clean transformations directly onto active uploaded dataset across S1-S6
+                    if clean_skill in ("S1", "S2", "S3", "S5", "S6") and run_res.resulting_df is not None:
+                        self._uploaded_dataframe = run_res.resulting_df.copy()
+                        self.active_dataframe = self._uploaded_dataframe
+                        if self._uploaded_dataset_meta is not None:
+                            self._uploaded_dataset_meta["rows"] = int(len(self._uploaded_dataframe))
+                            self._uploaded_dataset_meta["cols"] = int(self._uploaded_dataframe.shape[1])
+                            self.active_dataset_meta = dict(self._uploaded_dataset_meta)
+                    self._uploaded_df_revision += 1
+                    self._custom_tasks_by_skill.pop(clean_skill, None)
+                    self.active_probe = None
+                    next_probe = self.get_current_task(clean_skill)
+                else:
+                    # Immediately serve a fresh, progressively harder challenge
+                    next_probe = self._generate_probe_for_skill(clean_skill, dial_state=new_dial)
+                    self.active_probe = next_probe
+                    self.active_dataframe = next_probe["df"].copy()
+                    self.active_dataset_meta = {
+                        "name": next_probe["title"],
+                        "rows": len(next_probe["df"]),
+                        "cols": len(next_probe["df"].columns),
+                    }
+                task_rotated = True
+                next_task = next_probe
+            else:
+                # Preserve current task cleanly for retry without data corruption
+                if self._uploaded_dataframe is not None:
+                    self.active_dataframe = self._uploaded_dataframe
+                else:
+                    self.active_dataframe = task["df"].copy()
+                task_rotated = False
+                next_task = task
 
             return {
                 "success": run_res.success,
                 "is_correct": run_res.is_correct,
                 "error": run_res.error,
                 "stdout": run_res.stdout,
+                "evidence_type": evidence_type,
+                "is_independent": is_independent,
                 "dial_update": dial_record,
-                "new_dial": self.get_dial_state(skill_code),
+                "new_dial": new_dial,
+                "task_rotated": task_rotated,
+                "next_task": next_task,
             }
         finally:
             self._close_conn_if_needed(conn)

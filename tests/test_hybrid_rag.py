@@ -165,3 +165,27 @@ def test_role_split_course_material_and_admin_rag_ui():
     app.processEvents()
     assert "Hit Rate @ 3" in admin_scr.rag_output_view.toPlainText()
     svc.logout()
+
+
+def test_rag_role_isolation_excludes_rubric_answers_for_students():
+    """Students must never retrieve assessment rubric answer keys via HybridRAGEngine."""
+    engine = HybridRAGEngine(db_path=":memory:")
+
+    student_res = engine.retrieve(
+        query="Verified Answer df.info() 1,000 entries Income 850 non-null",
+        skill_code="S1",
+        top_k=5,
+        include_live_dataset=False,
+        user_role="student",
+    )
+    assert all(ch.get("source_type") != "rubric" for ch in student_res.chunks)
+    assert "Verified Answer:" not in student_res.context_text
+
+    instructor_res = engine.retrieve(
+        query="Verified Answer df.info() 1,000 entries Income 850 non-null",
+        skill_code="S1",
+        top_k=5,
+        include_live_dataset=False,
+        user_role="instructor",
+    )
+    assert any(ch.get("source_type") == "rubric" for ch in instructor_res.chunks)

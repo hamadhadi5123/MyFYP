@@ -167,12 +167,20 @@ class AutonomyController:
         effective_fading = self.fading_enabled if fading_enabled is None else fading_enabled
 
         if effective_fading:
-            next_level, transition_reason, transition_allowed = self.transition_engine.evaluate_transition(
-                current_level=current_level,
-                recommended_level=rec_level,
-                independent_attempts=candidate_independent,
-                attempts_since_last_transition=attempts_since_transition
-            )
+            if not is_independent:
+                next_level = current_level
+                transition_reason = (
+                    f"Assisted practice ({evidence_type}): Maintained Level {current_level} "
+                    "without autonomy inflation (solve independently to advance)."
+                )
+                transition_allowed = False
+            else:
+                next_level, transition_reason, transition_allowed = self.transition_engine.evaluate_transition(
+                    current_level=current_level,
+                    recommended_level=rec_level,
+                    independent_attempts=candidate_independent,
+                    attempts_since_last_transition=attempts_since_transition
+                )
         else:
             # Control Condition (Fading OFF): Keep level fixed at control_fixed_level (ChatGPT baseline)
             next_level = self.control_fixed_level
@@ -233,6 +241,8 @@ class AutonomyController:
             "decision_reason": transition_reason,
             "transition_allowed": transition_allowed,
             "level_changed": (next_level != current_level),
+            "is_promoted": (next_level > current_level),
+            "is_demoted": (next_level < current_level),
             "brier_score": brier,
             "confidence_error": conf_err
         }

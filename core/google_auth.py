@@ -12,6 +12,7 @@ import sys
 import html
 import time
 import select
+import socket
 import urllib.parse
 from typing import Optional, Dict, Any, Tuple, Union
 from http.server import HTTPServer, BaseHTTPRequestHandler
@@ -19,6 +20,27 @@ import threading
 import webbrowser
 import requests
 import config
+
+
+class _ExclusiveHTTPServer(HTTPServer):
+    """Loopback server with SO_REUSEADDR disabled so Windows cannot hijack an occupied port."""
+    allow_reuse_address = False
+
+
+class _ExclusiveHTTPServerV6(HTTPServer):
+    """IPv6 loopback server sharing callback completion across ::1 and 127.0.0.1."""
+    address_family = socket.AF_INET6
+    allow_reuse_address = False
+
+
+def _is_port_listening(host: str, port: int, family: int) -> bool:
+    """Return True if another process (e.g. a leftover web server) is already listening on host:port."""
+    try:
+        with socket.socket(family, socket.SOCK_STREAM) as probe:
+            probe.settimeout(0.25)
+            return probe.connect_ex((host, port)) == 0
+    except OSError:
+        return False
 
 
 def is_google_oauth_configured() -> bool:
@@ -243,71 +265,100 @@ def launch_google_oauth_flow(timeout_seconds: int = 180) -> Tuple[bool, str, Opt
     host = parsed_uri.hostname or "127.0.0.1"
     port = parsed_uri.port or 8501
 
-    server = None
-    bind_attempts = [("0.0.0.0", port), ("127.0.0.1", port)]
-    if host not in ("0.0.0.0", "127.0.0.1"):
-        bind_attempts.append((host, port))
+    if _is_port_listening("127.0.0.1", port, socket.AF_INET) or _is_port_listening("::1", port, socket.AF_INET6):
+        return (
+            False,
+            f"Port {port} is already in use by another web server. Close any server running on port {port} and try Google Sign-In again.",
+            None,
+        )
+
+    servers = []
+    shared_state = {
+        "auth_code": None,
+        "auth_error": None,
+        "done_event": threading.Event(),
+    }
 
     last_exc = None
-    for b_host, b_port in bind_attempts:
-        try:
-            server = HTTPServer((b_host, b_port), _OAuthCallbackHandler)
-            break
-        except Exception as e:
-            last_exc = e
+    try:
+        v4 = _ExclusiveHTTPServer(("127.0.0.1", port), _OAuthCallbackHandler)
+        v4.auth_code = None
+        v4.auth_error = None
+        v4.done_event = shared_state["done_event"]
+        v4.timeout = 0.4
+        servers.append(v4)
+    except Exception as e:
+        last_exc = e
 
-    if server is None:
+    # Bind IPv6 loopback too when localhost resolves to ::1 first on Windows
+    if host in ("localhost", "::1"):
+        try:
+            v6 = _ExclusiveHTTPServerV6(("::1", port), _OAuthCallbackHandler)
+            v6.auth_code = None
+            v6.auth_error = None
+            v6.done_event = shared_state["done_event"]
+            v6.timeout = 0.4
+            servers.append(v6)
+        except Exception as e:
+            if not servers:
+                last_exc = e
+
+    if not servers:
         return False, f"Could not start local OAuth listener on port {port}: {str(last_exc)}", None
 
-    server.auth_code = None
-    server.auth_error = None
-    server.done_event = threading.Event()
-    server.timeout = 0.5  # 500ms timeout for non-blocking poll
-
-    def run_server():
-        while not server.done_event.is_set():
+    def _serve_loop(srv):
+        while not shared_state["done_event"].is_set():
             try:
-                if getattr(server, "socket", None) is None:
+                if getattr(srv, "socket", None) is None or srv.fileno() < 0:
                     break
-                try:
-                    if server.fileno() < 0:
-                        break
-                except Exception:
-                    break
-                server.handle_request()
+                srv.handle_request()
+                if getattr(srv, "auth_code", None):
+                    shared_state["auth_code"] = srv.auth_code
+                if getattr(srv, "auth_error", None):
+                    shared_state["auth_error"] = srv.auth_error
             except (ValueError, OSError, select.error):
                 break
             except Exception:
                 break
 
-    server_thread = threading.Thread(target=run_server, daemon=True)
-    server_thread.start()
+    threads = []
+    for srv in servers:
+        t = threading.Thread(target=_serve_loop, args=(srv,), daemon=True)
+        t.start()
+        threads.append(t)
 
     auth_url = get_google_auth_url()
     if not auth_url:
-        try:
-            server.server_close()
-        except Exception:
-            pass
+        for srv in servers:
+            try:
+                srv.server_close()
+            except Exception:
+                pass
         return False, "Failed to construct Google OAuth authorization URL.", None
 
     # Open system browser to Google's official sign-in page
     webbrowser.open(auth_url)
 
     # Wait for callback from Google
-    finished = server.done_event.wait(timeout=timeout_seconds)
+    finished = shared_state["done_event"].wait(timeout=timeout_seconds)
 
-    # Brief delay so HTTP response is delivered to browser cleanly before closing socket
+    # Brief delay so HTTP response is delivered to browser cleanly before closing sockets
     time.sleep(0.3)
-    try:
-        server.server_close()
-    except Exception:
-        pass
+    for srv in servers:
+        if getattr(srv, "auth_code", None) and not shared_state["auth_code"]:
+            shared_state["auth_code"] = srv.auth_code
+        if getattr(srv, "auth_error", None) and not shared_state["auth_error"]:
+            shared_state["auth_error"] = srv.auth_error
+        try:
+            srv.server_close()
+        except Exception:
+            pass
 
-    try:
-        server_thread.join(timeout=1.0)
-    except Exception:
-        pass
+    for t in threads:
+        try:
+            t.join(timeout=1.0)
+        except Exception:
+            pass
 
     if not finished:
         return (
@@ -316,21 +367,21 @@ def launch_google_oauth_flow(timeout_seconds: int = 180) -> Tuple[bool, str, Opt
             None
         )
 
-    if server.auth_error:
-        err = server.auth_error
+    if shared_state["auth_error"]:
+        err = shared_state["auth_error"]
         if "access_denied" in str(err).lower():
             return (
                 False,
                 "Google Access Denied (Error 403). Google Cloud Console mein 'OAuth consent screen' -> 'Test users' mein apna email add karein.",
                 None
             )
-        return False, f"Google returned an error: {server.auth_error}", None
+        return False, f"Google returned an error: {shared_state['auth_error']}", None
 
-    if not server.auth_code:
+    if not shared_state["auth_code"]:
         return False, "No authorization code received from Google.", None
 
     # Exchange code for user profile
-    user_info, token_err = exchange_code_for_user(server.auth_code, return_error=True)
+    user_info, token_err = exchange_code_for_user(shared_state["auth_code"], return_error=True)
     if not user_info or not user_info.get("email"):
         detail = f" ({token_err})" if token_err else ""
         return False, f"Failed to retrieve user profile from Google.{detail}", None

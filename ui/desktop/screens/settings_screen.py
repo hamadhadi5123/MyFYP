@@ -1,25 +1,22 @@
 """
-Settings and Credential Vault Screen for Outgrow Desktop UI (Phase 6).
+Settings and Credential Vault Screen for DataMind Desktop UI.
 Features:
-- Theme switcher: Dark vs Light Theme
-- LLM Provider Selection: Groq Llama 3.3 70B / Ollama Local / Offline
+- Light-first theme switcher: Light (Sky & Cobalt) vs Dark (Obsidian & Sky)
+- LLM Provider Selection: Google Gemini / Groq / Ollama Local / Offline
 - Secure Keyring API Key Vault (Windows Credential Manager / OS Keyring)
-- Show / Hide API key toggle
+- Crisp solid SVG icons and unified theme tokens
 """
 
+import webbrowser
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
-    QLineEdit, QComboBox, QFrame, QMessageBox, QApplication,
-    QScrollArea
+    QLineEdit, QComboBox, QFrame, QMessageBox, QScrollArea
 )
 from PySide6.QtCore import Qt, Signal, QSize
-from PySide6.QtGui import QIcon
-from pathlib import Path
-import webbrowser
-import config
 from services.app_service import AppService
 from ai.llm_client import KeyringVault
-from ui.theme import get_stylesheet
+from ui.theme import get_palette, is_dark_theme
+from ui.icons import get_icon
 
 
 class SettingsScreen(QWidget):
@@ -33,6 +30,7 @@ class SettingsScreen(QWidget):
         self.service = service
         self._role_override = None
         self.init_ui()
+        self.apply_theme()
 
     def set_role_context(self, role: str = None):
         """Sync UI visibility role context (called by MainWindow on login/logout)."""
@@ -75,7 +73,9 @@ class SettingsScreen(QWidget):
         pc_layout = QVBoxLayout(profile_card)
         pc_layout.setSpacing(10)
 
-        pc_layout.addWidget(QLabel("<b>User Profile & Display Name:</b>"))
+        pc_heading = QLabel("<b>User Profile & Display Name:</b>")
+        pc_heading.setStyleSheet("border: none; background: transparent;")
+        pc_layout.addWidget(pc_heading)
         name_desc = QLabel("Your display name is shown in the navigation sidebar, study reports, and dashboard.")
         name_desc.setProperty("class", "muted")
         name_desc.setWordWrap(True)
@@ -87,17 +87,11 @@ class SettingsScreen(QWidget):
         self.profile_name_input.setPlaceholderText("Enter your display name")
         self.profile_name_input.setFixedHeight(40)
 
-        self.save_name_btn = QPushButton("💾 Update Display Name")
+        self.save_name_btn = QPushButton("Update Display Name")
+        self.save_name_btn.setProperty("class", "primaryBtn")
+        self.save_name_btn.setIconSize(QSize(15, 15))
         self.save_name_btn.setFixedHeight(40)
         self.save_name_btn.setCursor(Qt.PointingHandCursor)
-        self.save_name_btn.setStyleSheet(
-            "QPushButton {"
-            "   background-color: #4F46E5; color: #FFFFFF; font-weight: 700; "
-            "   border-radius: 8px; padding: 0 18px; font-size: 13px; border: 1px solid #4338CA;"
-            "}"
-            "QPushButton:hover { background-color: #4338CA; }"
-            "QPushButton:pressed { background-color: #3730A3; }"
-        )
         self.save_name_btn.clicked.connect(self.handle_update_name)
 
         info_row.addWidget(self.profile_name_input, stretch=1)
@@ -105,23 +99,25 @@ class SettingsScreen(QWidget):
         pc_layout.addLayout(info_row)
 
         self.profile_status_lbl = QLabel("")
-        self.profile_status_lbl.setStyleSheet("font-size: 12px; font-weight: 600; border: none; background: transparent;")
         self.profile_status_lbl.hide()
         pc_layout.addWidget(self.profile_status_lbl)
 
         main_layout.addWidget(profile_card)
 
-        # Section 1: Appearance & Theme
+        # Section 1: Appearance & Theme (Light First)
         theme_card = QFrame()
         theme_card.setProperty("class", "card")
         tc_layout = QVBoxLayout(theme_card)
         tc_layout.setSpacing(10)
 
-        tc_layout.addWidget(QLabel("<b>Appearance Theme:</b>"))
+        tc_heading = QLabel("<b>Appearance Theme:</b>")
+        tc_heading.setStyleSheet("border: none; background: transparent;")
+        tc_layout.addWidget(tc_heading)
         theme_row = QHBoxLayout()
         self.theme_combo = QComboBox()
         self.theme_combo.setFixedHeight(40)
-        self.theme_combo.addItems(["Dark (Slate & Indigo)", "Light (Clean)"])
+        self.theme_combo.addItems(["Light (Sky & Cobalt)", "Dark (Obsidian & Sky)"])
+        self.theme_combo.setCurrentIndex(1 if is_dark_theme() else 0)
         self.theme_combo.currentIndexChanged.connect(self.handle_theme_change)
         theme_row.addWidget(self.theme_combo)
         theme_row.addStretch()
@@ -135,7 +131,9 @@ class SettingsScreen(QWidget):
         lc_layout = QVBoxLayout(llm_card)
         lc_layout.setSpacing(10)
 
-        lc_layout.addWidget(QLabel("<b>AI Reasoning Provider:</b>"))
+        lc_heading = QLabel("<b>AI Reasoning Provider:</b>")
+        lc_heading.setStyleSheet("border: none; background: transparent;")
+        lc_layout.addWidget(lc_heading)
         provider_row = QHBoxLayout()
         self.provider_combo = QComboBox()
         self.provider_combo.setFixedHeight(40)
@@ -150,21 +148,17 @@ class SettingsScreen(QWidget):
         provider_row.addStretch()
         lc_layout.addLayout(provider_row)
 
-        lc_layout.addSpacing(6)
-        
+        lc_layout.addSpacing(4)
+
         # Key Label & Open Console Link Row
         key_header_row = QHBoxLayout()
         self.key_label = QLabel("<b>Google Gemini API Key (Stored in OS Keyring Vault):</b>")
-        self.get_key_btn = QPushButton("🔗 Get Free API Key (Google AI Studio)")
+        self.key_label.setStyleSheet("border: none; background: transparent;")
+        self.get_key_btn = QPushButton("Get Free API Key (Google AI Studio)")
+        self.get_key_btn.setProperty("class", "subtleInfoBtn")
+        self.get_key_btn.setIconSize(QSize(14, 14))
         self.get_key_btn.setFixedHeight(32)
         self.get_key_btn.setCursor(Qt.PointingHandCursor)
-        self.get_key_btn.setStyleSheet(
-            "QPushButton {"
-            "   background-color: #1E293B; color: #38BDF8; font-weight: 600; "
-            "   border-radius: 6px; padding: 0 12px; font-size: 11px; border: 1px solid #334155;"
-            "}"
-            "QPushButton:hover { background-color: #334155; color: #FFFFFF; }"
-        )
         self.get_key_btn.clicked.connect(self.handle_open_console)
         key_header_row.addWidget(self.key_label)
         key_header_row.addStretch()
@@ -182,19 +176,12 @@ class SettingsScreen(QWidget):
         self.key_input.setFixedHeight(40)
         key_row.addWidget(self.key_input, stretch=1)
 
-        self.icon_eye = self._load_eye_icon("eye")
-        self.icon_eye_off = self._load_eye_icon("eye_off")
-
         self.show_key_btn = QPushButton()
+        self.show_key_btn.setProperty("class", "iconBtn")
         self.show_key_btn.setFixedSize(40, 40)
-        if not self.icon_eye.isNull():
-            self.show_key_btn.setIcon(self.icon_eye)
-            self.show_key_btn.setIconSize(QSize(20, 20))
-        else:
-            self.show_key_btn.setText("👁")
+        self.show_key_btn.setIconSize(QSize(18, 18))
         self.show_key_btn.setCursor(Qt.PointingHandCursor)
         self.show_key_btn.setToolTip("Show API Key")
-        self.show_key_btn.setProperty("class", "secondaryBtn")
         self.show_key_btn.clicked.connect(self.toggle_show_key)
         key_row.addWidget(self.show_key_btn)
         lc_layout.addWidget(self.key_row_widget)
@@ -205,31 +192,19 @@ class SettingsScreen(QWidget):
         action_row.setContentsMargins(0, 0, 0, 0)
         action_row.setSpacing(10)
 
-        self.save_key_btn = QPushButton("💾 Save to Keyring")
+        self.save_key_btn = QPushButton("Save to Keyring")
+        self.save_key_btn.setProperty("class", "primaryBtn")
+        self.save_key_btn.setIconSize(QSize(15, 15))
         self.save_key_btn.setFixedHeight(40)
         self.save_key_btn.setCursor(Qt.PointingHandCursor)
-        self.save_key_btn.setStyleSheet(
-            "QPushButton {"
-            "   background-color: #4F46E5; color: #FFFFFF; font-weight: 700; "
-            "   border-radius: 8px; padding: 0 18px; font-size: 13px; border: 1px solid #4338CA;"
-            "}"
-            "QPushButton:hover { background-color: #4338CA; }"
-            "QPushButton:pressed { background-color: #3730A3; }"
-        )
         self.save_key_btn.clicked.connect(self.handle_save_key)
         action_row.addWidget(self.save_key_btn)
 
-        self.delete_key_btn = QPushButton("🗑 Clear Key")
+        self.delete_key_btn = QPushButton("Clear Key")
+        self.delete_key_btn.setProperty("class", "dangerBtn")
+        self.delete_key_btn.setIconSize(QSize(15, 15))
         self.delete_key_btn.setFixedHeight(40)
         self.delete_key_btn.setCursor(Qt.PointingHandCursor)
-        self.delete_key_btn.setStyleSheet(
-            "QPushButton {"
-            "   background-color: #DC2626; color: #FFFFFF; font-weight: 700; "
-            "   border-radius: 8px; padding: 0 18px; font-size: 13px; border: 1px solid #B91C1C;"
-            "}"
-            "QPushButton:hover { background-color: #B91C1C; }"
-            "QPushButton:pressed { background-color: #991B1B; }"
-        )
         self.delete_key_btn.clicked.connect(self.handle_delete_key)
         action_row.addWidget(self.delete_key_btn)
         action_row.addStretch()
@@ -245,10 +220,18 @@ class SettingsScreen(QWidget):
         about_card = QFrame()
         about_card.setProperty("class", "card")
         ac_layout = QVBoxLayout(about_card)
-        ac_layout.addWidget(QLabel("<b>About DataMind Desktop</b>"))
-        ac_layout.addWidget(QLabel("Version: 2.0.0 (Native PySide6 Qt Desktop Edition)"))
-        ac_layout.addWidget(QLabel("Authors: Muhammad Hamad Asghar & Muhammad Aftab Asghar"))
-        ac_layout.addWidget(QLabel("Research Thesis: Capability-Preserving AI Data Science Co-Pilot"))
+        ac_layout.setSpacing(6)
+        about_title = QLabel("<b>About DataMind Desktop</b>")
+        about_title.setStyleSheet("border: none; background: transparent;")
+        ac_layout.addWidget(about_title)
+        for info_line in (
+            "Version: 2.0.0 (Native PySide6 Qt Desktop Edition)",
+            "Authors: Muhammad Hamad Asghar & Muhammad Aftab Asghar",
+            "Research Thesis: Capability-Preserving AI Data Science Co-Pilot",
+        ):
+            lbl = QLabel(info_line)
+            lbl.setProperty("class", "muted")
+            ac_layout.addWidget(lbl)
         main_layout.addWidget(about_card)
 
         main_layout.addStretch()
@@ -256,6 +239,23 @@ class SettingsScreen(QWidget):
         scroll_area.setWidget(container)
         root_layout.addWidget(scroll_area)
         self.refresh_screen()
+
+    def apply_theme(self):
+        """Sync Settings icons and theme selector state with active palette."""
+        pal = get_palette()
+        self.save_name_btn.setIcon(get_icon("save", "#FFFFFF", 15))
+        self.get_key_btn.setIcon(get_icon("external_link", pal["primary_soft_text"], 14))
+        self.save_key_btn.setIcon(get_icon("save", "#FFFFFF", 15))
+        self.delete_key_btn.setIcon(get_icon("trash", "#FFFFFF", 15))
+
+        is_shown = self.key_input.echoMode() == QLineEdit.Normal
+        self.show_key_btn.setIcon(get_icon("eye_off" if is_shown else "eye", pal["text_secondary"], 18))
+
+        target_idx = 1 if is_dark_theme() else 0
+        if self.theme_combo.currentIndex() != target_idx:
+            self.theme_combo.blockSignals(True)
+            self.theme_combo.setCurrentIndex(target_idx)
+            self.theme_combo.blockSignals(False)
 
     def get_selected_provider(self) -> str:
         idx = self.provider_combo.currentIndex()
@@ -281,47 +281,46 @@ class SettingsScreen(QWidget):
             self.key_input.setEnabled(True)
             self.key_row_widget.show()
             self.action_row_widget.show()
-            self.get_key_btn.setText("🔗 Get Free API Key (Google AI Studio)")
+            self.get_key_btn.setText("Get Free API Key (Google AI Studio)")
             self.get_key_btn.show()
             key = KeyringVault.get_api_key("gemini")
             if key and len(key) > 5:
                 masked = key[:6] + "..." + key[-4:]
                 self.key_input.setText(key)
-                self.key_status.setText(f"🔒 Gemini Key securely stored in Windows Credential Manager ({masked})")
+                self.key_status.setText(f"Gemini Key securely stored in OS Credential Manager ({masked})")
             else:
                 self.key_input.clear()
-                self.key_status.setText("⚠️ No Gemini Key saved. Paste key and click 'Save to Keyring'.")
+                self.key_status.setText("No Gemini Key saved. Paste key and click 'Save to Keyring'.")
         elif provider == "groq":
             self.key_label.setText("<b>Groq API Key (Stored in OS Keyring Vault):</b>")
             self.key_input.setPlaceholderText("gsk_...")
             self.key_input.setEnabled(True)
             self.key_row_widget.show()
             self.action_row_widget.show()
-            self.get_key_btn.setText("🔗 Open Groq Console")
+            self.get_key_btn.setText("Open Groq Console")
             self.get_key_btn.show()
             key = KeyringVault.get_api_key("groq")
             if key and len(key) > 5:
                 masked = key[:6] + "..." + key[-4:]
                 self.key_input.setText(key)
-                self.key_status.setText(f"🔒 Groq Key securely stored in Windows Credential Manager ({masked})")
+                self.key_status.setText(f"Groq Key securely stored in OS Credential Manager ({masked})")
             else:
                 self.key_input.clear()
-                self.key_status.setText("⚠️ No Groq Key saved. Paste key and click 'Save to Keyring'.")
+                self.key_status.setText("No Groq Key saved. Paste key and click 'Save to Keyring'.")
         elif provider == "ollama":
             self.key_label.setText("<b>Ollama Local Service:</b>")
             self.key_row_widget.hide()
             self.action_row_widget.hide()
             self.get_key_btn.hide()
-            self.key_status.setText("🖥️ Ollama will run locally at http://localhost:11434 without cloud keys.")
+            self.key_status.setText("Ollama runs locally at http://localhost:11434 without cloud keys.")
         else:
             self.key_label.setText("<b>Offline Pedagogical Engine:</b>")
             self.key_row_widget.hide()
             self.action_row_widget.hide()
             self.get_key_btn.hide()
-            self.key_status.setText("⚙️ Deterministic rule-based pedagogical tutor active. Zero internet or API keys needed.")
+            self.key_status.setText("Deterministic rule-based pedagogical tutor active. Zero internet or API keys needed.")
 
     def refresh_screen(self):
-        # Refresh current user display name & role-scoped settings visibility
         user = self.service.get_current_user()
         if user and hasattr(self, 'profile_name_input'):
             self.profile_name_input.setText(user.get("full_name", ""))
@@ -342,7 +341,6 @@ class SettingsScreen(QWidget):
                 if hasattr(self, "subtitle_lbl"):
                     self.subtitle_lbl.setText("Configure your user profile and display theme preferences")
 
-        # Sync active provider combo (kept updated for Admin)
         active_provider = self.service.get_active_provider()
         provider_map = {"gemini": 0, "groq": 1, "ollama": 2, "offline": 3}
         idx = provider_map.get(active_provider, 0)
@@ -352,51 +350,37 @@ class SettingsScreen(QWidget):
         self.update_key_ui_for_provider(active_provider)
 
     def handle_update_name(self):
+        pal = get_palette()
         new_name = self.profile_name_input.text().strip()
         if not new_name:
-            self.profile_status_lbl.setText("⚠️ Display name cannot be empty.")
-            self.profile_status_lbl.setStyleSheet("color: #F87171; font-size: 12px; font-weight: 600; border: none; background: transparent;")
+            self.profile_status_lbl.setText("Display name cannot be empty.")
+            self.profile_status_lbl.setStyleSheet(
+                f"color: {pal['danger_text']}; font-size: 12px; font-weight: 600; border: none; background: transparent;"
+            )
             self.profile_status_lbl.show()
             return
 
         ok, msg = self.service.update_current_user_name(new_name)
         if ok:
-            self.profile_status_lbl.setText(f"✓ Display name updated to '{new_name}' successfully!")
-            self.profile_status_lbl.setStyleSheet("color: #34D399; font-size: 12px; font-weight: 600; border: none; background: transparent;")
+            self.profile_status_lbl.setText(f"Display name updated to '{new_name}' successfully.")
+            self.profile_status_lbl.setStyleSheet(
+                f"color: {pal['success_text']}; font-size: 12px; font-weight: 600; border: none; background: transparent;"
+            )
             self.profile_status_lbl.show()
             self.profileNameUpdated.emit(new_name)
         else:
-            self.profile_status_lbl.setText(f"❌ {msg}")
-            self.profile_status_lbl.setStyleSheet("color: #F87171; font-size: 12px; font-weight: 600; border: none; background: transparent;")
+            self.profile_status_lbl.setText(str(msg))
+            self.profile_status_lbl.setStyleSheet(
+                f"color: {pal['danger_text']}; font-size: 12px; font-weight: 600; border: none; background: transparent;"
+            )
             self.profile_status_lbl.show()
 
-    def _load_eye_icon(self, name: str) -> QIcon:
-        for ext in [".png", ".svg"]:
-            p = config.ASSETS_DIR / f"{name}{ext}"
-            if p.exists():
-                return QIcon(str(p))
-            p2 = Path(f"assets/{name}{ext}")
-            if p2.exists():
-                return QIcon(str(p2))
-        return QIcon()
-
     def toggle_show_key(self):
-        if self.key_input.echoMode() == QLineEdit.Password:
-            self.key_input.setEchoMode(QLineEdit.Normal)
-            if not self.icon_eye_off.isNull():
-                self.show_key_btn.setIcon(self.icon_eye_off)
-                self.show_key_btn.setText("")
-            else:
-                self.show_key_btn.setText("🔒")
-            self.show_key_btn.setToolTip("Hide API Key")
-        else:
-            self.key_input.setEchoMode(QLineEdit.Password)
-            if not self.icon_eye.isNull():
-                self.show_key_btn.setIcon(self.icon_eye)
-                self.show_key_btn.setText("")
-            else:
-                self.show_key_btn.setText("👁")
-            self.show_key_btn.setToolTip("Show API Key")
+        pal = get_palette()
+        is_hidden = self.key_input.echoMode() == QLineEdit.Password
+        self.key_input.setEchoMode(QLineEdit.Normal if is_hidden else QLineEdit.Password)
+        self.show_key_btn.setIcon(get_icon("eye_off" if is_hidden else "eye", pal["text_secondary"], 18))
+        self.show_key_btn.setToolTip("Hide API Key" if is_hidden else "Show API Key")
 
     def handle_save_key(self):
         provider = self.get_selected_provider()
@@ -424,6 +408,6 @@ class SettingsScreen(QWidget):
         QMessageBox.information(self, "Cleared", f"{provider.title()} API Key removed from Keyring Vault.")
         self.update_key_ui_for_provider(provider)
 
-    def handle_theme_change(self, idx):
-        theme_name = "dark" if idx == 0 else "light"
+    def handle_theme_change(self, idx: int):
+        theme_name = "light" if idx == 0 else "dark"
         self.themeChanged.emit(theme_name)

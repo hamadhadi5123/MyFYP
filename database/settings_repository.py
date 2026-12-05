@@ -5,6 +5,7 @@ Supports theme and Autonomy Dial preference persistence.
 
 import sqlite3
 from typing import Optional, Dict, Any
+import config
 
 
 class SettingsRepository:
@@ -14,10 +15,11 @@ class SettingsRepository:
     def create_default_settings(
         self,
         user_id: int,
-        theme: str = "dark",
+        theme: Optional[str] = None,
         autonomy_level: int = 2
     ) -> int:
         """Create initial default settings row for a newly registered user."""
+        resolved_theme = (theme or config.DEFAULT_THEME).lower()
         query = """
             INSERT INTO user_settings (user_id, theme, autonomy_level, default_autonomy_level, autonomy_mode)
             VALUES (?, ?, ?, ?, 'adaptive')
@@ -25,7 +27,7 @@ class SettingsRepository:
         """
         with self.conn:
             cursor = self.conn.cursor()
-            cursor.execute(query, (user_id, theme.lower(), autonomy_level, autonomy_level))
+            cursor.execute(query, (user_id, resolved_theme, autonomy_level, autonomy_level))
             return cursor.lastrowid
 
     def get_by_user_id(self, user_id: int) -> Optional[Dict[str, Any]]:
@@ -61,12 +63,12 @@ class SettingsRepository:
 
         query = """
             INSERT INTO user_settings (user_id, theme, autonomy_level)
-            VALUES (?, 'dark', ?)
+            VALUES (?, ?, ?)
             ON CONFLICT(user_id) DO UPDATE SET
                 autonomy_level = excluded.autonomy_level,
                 updated_at = CURRENT_TIMESTAMP
         """
         with self.conn:
             cursor = self.conn.cursor()
-            cursor.execute(query, (user_id, autonomy_level))
+            cursor.execute(query, (user_id, config.DEFAULT_THEME, autonomy_level))
             return cursor.rowcount > 0

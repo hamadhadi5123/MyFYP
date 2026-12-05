@@ -87,3 +87,18 @@ def test_evaluate_student_code_scalar_calculation(sample_df):
     assert is_valid is True
     assert score == 1.0
     assert "Output Verified" in feedback
+
+
+def test_sandbox_allows_print_and_preserves_result(sample_df):
+    from core.sandbox import execute_student_pandas_code_with_output
+
+    code = (
+        "df['Age'] = df['Age'].fillna(df['Age'].median())\n"
+        "result = float(df['Age'].median())\n"
+        "print('Median Age:', result)\n"
+    )
+    ok, last_val, res_df, msg, out = execute_student_pandas_code_with_output(code, sample_df)
+    assert ok is True
+    assert res_df["Age"].isnull().sum() == 0
+    assert last_val == pytest.approx(26.0)
+    assert "Median Age: 26.0" in out

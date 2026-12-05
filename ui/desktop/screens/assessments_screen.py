@@ -1,11 +1,11 @@
 """
-Diagnostic Assessments Screen for Outgrow Desktop UI.
+Diagnostic Assessments Screen for DataMind Desktop UI.
 Supports the comprehensive 3-form study battery:
 - Form A: Pre-test baseline
 - Form B: Immediate post-test
 - Form C: 2-Week Delayed Retention Test (Soderstrom & Bjork, 2015)
 - Rubric-scored conceptual "Why" diagnostic probes
-High-contrast cards and readable choices.
+Unified Light-first cards, solid vector icons, and standardized buttons.
 """
 
 from PySide6.QtWidgets import (
@@ -13,8 +13,10 @@ from PySide6.QtWidgets import (
     QFrame, QRadioButton, QButtonGroup, QTextEdit, QScrollArea,
     QMessageBox, QComboBox
 )
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QSize
 from services.app_service import AppService
+from ui.theme import get_palette
+from ui.icons import get_icon
 
 
 ASSESSMENT_QUESTIONS = {
@@ -118,22 +120,29 @@ class AssessmentsScreen(QWidget):
 
         self.questions_container = QWidget()
         self.questions_layout = QVBoxLayout(self.questions_container)
-        self.questions_layout.setSpacing(18)
+        self.questions_layout.setSpacing(16)
 
         scroll.setWidget(self.questions_container)
         main_layout.addWidget(scroll, stretch=1)
 
         # Submit Button
-        self.submit_btn = QPushButton("Submit Assessment for Evaluation →")
+        self.submit_btn = QPushButton("Submit Assessment for Evaluation")
         self.submit_btn.setProperty("class", "primaryBtn")
+        self.submit_btn.setIcon(get_icon("check_circle", "#FFFFFF", 16))
+        self.submit_btn.setIconSize(QSize(16, 16))
+        self.submit_btn.setCursor(Qt.PointingHandCursor)
         self.submit_btn.setFixedHeight(44)
-        self.submit_btn.setStyleSheet("font-size: 14px; font-weight: 700;")
         self.submit_btn.clicked.connect(self.handle_submit)
         main_layout.addWidget(self.submit_btn)
 
         self.load_questions(self.form_combo.currentText())
 
+    def apply_theme(self):
+        """Reload probe styling on theme switch."""
+        self.load_questions(self.form_combo.currentText())
+
     def load_questions(self, form_name: str):
+        pal = get_palette()
         self.button_groups.clear()
         self.why_edits.clear()
         for i in reversed(range(self.questions_layout.count())):
@@ -142,14 +151,14 @@ class AssessmentsScreen(QWidget):
                 w.setParent(None)
 
         questions = ASSESSMENT_QUESTIONS.get(form_name, [])
-        for q_idx, q in enumerate(questions):
+        for q in questions:
             card = QFrame()
             card.setProperty("class", "card")
             card_layout = QVBoxLayout(card)
             card_layout.setSpacing(12)
 
             q_lbl = QLabel(f"<b>{q['text']}</b>")
-            q_lbl.setStyleSheet("font-size: 14px; font-weight: 700;")
+            q_lbl.setStyleSheet("font-size: 14px; font-weight: 700; border: none; background: transparent;")
             q_lbl.setWordWrap(True)
             card_layout.addWidget(q_lbl)
 
@@ -160,20 +169,23 @@ class AssessmentsScreen(QWidget):
             options_box.setSpacing(8)
             for opt_key, opt_text, *is_correct in q["options"]:
                 rb = QRadioButton(f"  {opt_key})  {opt_text}")
-                rb.setStyleSheet("font-size: 13px; font-weight: 500;")
                 rb.setProperty("is_correct", bool(is_correct and is_correct[0]))
                 bg.addButton(rb)
                 options_box.addWidget(rb)
             card_layout.addLayout(options_box)
 
             # Conceptual "Why" Probe
-            card_layout.addSpacing(6)
+            card_layout.addSpacing(4)
             why_banner = QFrame()
             why_banner.setProperty("class", "whyBox")
             wb_layout = QVBoxLayout(why_banner)
             wb_layout.setSpacing(6)
 
-            why_lbl = QLabel(f"<b>Conceptual 'Why' Probe (0–2 Rubric Score):</b><br><span style='color: #0284C7; font-weight: 600;'>{q['why']}</span>")
+            why_lbl = QLabel(
+                f"<b>Conceptual 'Why' Probe (0–2 Rubric Score):</b><br>"
+                f"<span style='color: {pal['accent_text']}; font-weight: 600;'>{q['why']}</span>"
+            )
+            why_lbl.setStyleSheet("border: none; background: transparent;")
             why_lbl.setWordWrap(True)
             wb_layout.addWidget(why_lbl)
 
@@ -202,7 +214,7 @@ class AssessmentsScreen(QWidget):
         QMessageBox.information(
             self,
             "Assessment Scored",
-            f"✅ Form Submitted Successfully!\n\n"
+            f"Form Submitted Successfully!\n\n"
             f"Multiple Choice Score: {correct}/{total} ({score_pct}%)\n"
             f"Conceptual 'Why' Responses: Logged for Rubric Assessment & Cohen's κ review."
         )

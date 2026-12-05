@@ -1,24 +1,28 @@
 """
-Admin and Research Study Monitor Screen for Outgrow Desktop UI (Phase 6 & Phase 7).
+Admin and Research Study Monitor Screen for DataMind Desktop UI.
 Features:
 - 2-Arm RCT Group Balance Monitor (Treatment vs Control)
-- User & Role Management Panel (Promote to Instructor / Demote to Student)
+- User & Role Management Panel (Provision Instructors / Promote / Demote)
 - LLM Observability Audit Trace Inspector (llm_traces)
+- Hybrid RAG Diagnostics & Benchmark Inspector
 - 1-Click Anonymized CSV Research Data Export (IRB compliant)
+Unified Light-first palette tokens + solid vector SVG icons.
 """
 
+import secrets
+import string
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QFrame, QTableWidget, QTableWidgetItem, QFileDialog,
     QMessageBox, QHeaderView, QTabWidget, QDialog, QLineEdit,
     QComboBox, QTextEdit, QScrollArea
 )
-from PySide6.QtCore import Qt
-import secrets
-import string
+from PySide6.QtCore import Qt, QSize
+from PySide6.QtGui import QColor
 from services.app_service import AppService
 from services.trace import TraceLogger
-from ui.theme import is_dark_theme
+from ui.theme import get_palette
+from ui.icons import get_icon, get_pixmap
 
 
 class RegisterInstructorDialog(QDialog):
@@ -30,80 +34,78 @@ class RegisterInstructorDialog(QDialog):
         self.created_email = ""
         self.created_password = ""
         self.setWindowTitle("Register New Teacher (Instructor)")
-        self.setFixedSize(460, 410)
+        self.setFixedSize(460, 415)
         self._init_ui()
 
     def _init_ui(self):
-        dark = is_dark_theme()
-        bg = "#0B1120" if dark else "#F8FAFC"
-        fg = "#F8FAFC" if dark else "#0F172A"
-        muted = "#94A3B8" if dark else "#475569"
-        inp_bg = "#111827" if dark else "#FFFFFF"
-        inp_border = "#334155" if dark else "#CBD5E1"
-
-        self.setStyleSheet(f"QDialog {{ background-color: {bg}; color: {fg}; }}")
-
+        pal = get_palette()
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 24, 24, 24)
         layout.setSpacing(12)
 
-        title = QLabel("👨‍🏫 Register Teacher / Instructor")
-        title.setStyleSheet(f"font-size: 17px; font-weight: 800; color: {fg}; background: transparent; border: none;")
+        head_row = QHBoxLayout()
+        head_row.setSpacing(10)
+        head_ico = QLabel()
+        head_ico.setFixedSize(22, 22)
+        head_ico.setPixmap(get_pixmap("instructor", pal["primary"], 22))
+        head_ico.setStyleSheet("border: none; background: transparent;")
+        title = QLabel("Register Teacher / Instructor")
+        title.setProperty("class", "sectionHeader")
+        head_row.addWidget(head_ico)
+        head_row.addWidget(title)
+        head_row.addStretch()
+        layout.addLayout(head_row)
+
         subtitle = QLabel("Directly provision a verified Faculty account. No self-signup or OTP needed.")
         subtitle.setWordWrap(True)
-        subtitle.setStyleSheet(f"font-size: 12px; color: {muted}; background: transparent; border: none;")
-        layout.addWidget(title)
+        subtitle.setProperty("class", "muted")
         layout.addWidget(subtitle)
 
-        lbl_css = f"font-size: 12px; font-weight: 700; color: {fg}; background: transparent; border: none;"
-        inp_css = (
-            f"QLineEdit {{ background-color: {inp_bg}; border: 1.5px solid {inp_border}; color: {fg}; "
-            f"border-radius: 8px; padding: 0 12px; font-size: 13px; }} "
-            f"QLineEdit:focus {{ border-color: #6366F1; }}"
-        )
-
         lbl_name = QLabel("Teacher Full Name:")
-        lbl_name.setStyleSheet(lbl_css)
+        lbl_name.setProperty("class", "subtitle")
         self.name_input = QLineEdit()
         self.name_input.setPlaceholderText("e.g. Dr. Aftab Asghar")
         self.name_input.setFixedHeight(38)
-        self.name_input.setStyleSheet(inp_css)
 
         lbl_email = QLabel("Teacher Email:")
-        lbl_email.setStyleSheet(lbl_css)
+        lbl_email.setProperty("class", "subtitle")
         self.email_input = QLineEdit()
         self.email_input.setPlaceholderText("e.g. teacher@university.edu")
         self.email_input.setFixedHeight(38)
-        self.email_input.setStyleSheet(inp_css)
 
         lbl_pass = QLabel("Initial Password (min 8 chars, Upper + Lower + Digit):")
-        lbl_pass.setStyleSheet(lbl_css)
+        lbl_pass.setProperty("class", "subtitle")
         pass_row = QHBoxLayout()
-        pass_row.setSpacing(6)
+        pass_row.setSpacing(8)
         self.pass_input = QLineEdit()
         self.pass_input.setPlaceholderText("Enter or generate password")
         self.pass_input.setEchoMode(QLineEdit.Password)
         self.pass_input.setFixedHeight(38)
-        self.pass_input.setStyleSheet(inp_css)
         pass_row.addWidget(self.pass_input, stretch=1)
 
-        self.eye_btn = QPushButton("👁")
+        self.eye_btn = QPushButton()
+        self.eye_btn.setProperty("class", "iconBtn")
         self.eye_btn.setFixedSize(38, 38)
+        self.eye_btn.setIcon(get_icon("eye", pal["text_secondary"], 18))
+        self.eye_btn.setIconSize(QSize(18, 18))
         self.eye_btn.setCursor(Qt.PointingHandCursor)
-        self.eye_btn.setProperty("class", "secondaryBtn")
         self.eye_btn.clicked.connect(self._toggle_pass)
         pass_row.addWidget(self.eye_btn)
 
-        self.gen_btn = QPushButton("🎲 Generate")
+        self.gen_btn = QPushButton("Generate")
+        self.gen_btn.setProperty("class", "secondaryBtn")
+        self.gen_btn.setIcon(get_icon("key", pal["text_secondary"], 14))
+        self.gen_btn.setIconSize(QSize(14, 14))
         self.gen_btn.setFixedHeight(38)
         self.gen_btn.setCursor(Qt.PointingHandCursor)
-        self.gen_btn.setProperty("class", "secondaryBtn")
         self.gen_btn.clicked.connect(self._generate_password)
         pass_row.addWidget(self.gen_btn)
 
         self.status_lbl = QLabel("")
         self.status_lbl.setWordWrap(True)
-        self.status_lbl.setStyleSheet("color: #EF4444; font-size: 12px; font-weight: 600; background: transparent; border: none;")
+        self.status_lbl.setStyleSheet(
+            f"color: {pal['danger_text']}; font-size: 12px; font-weight: 600; background: transparent; border: none;"
+        )
         self.status_lbl.hide()
 
         layout.addWidget(lbl_name)
@@ -120,15 +122,15 @@ class RegisterInstructorDialog(QDialog):
         cancel_btn = QPushButton("Cancel")
         cancel_btn.setFixedHeight(40)
         cancel_btn.setProperty("class", "secondaryBtn")
+        cancel_btn.setCursor(Qt.PointingHandCursor)
         cancel_btn.clicked.connect(self.reject)
 
-        self.submit_btn = QPushButton("✓ Register Instructor")
+        self.submit_btn = QPushButton("Register Instructor")
+        self.submit_btn.setProperty("class", "primaryBtn")
+        self.submit_btn.setIcon(get_icon("check_circle", "#FFFFFF", 15))
+        self.submit_btn.setIconSize(QSize(15, 15))
         self.submit_btn.setFixedHeight(40)
         self.submit_btn.setCursor(Qt.PointingHandCursor)
-        self.submit_btn.setStyleSheet(
-            "QPushButton { background-color: #4F46E5; color: #FFFFFF; font-weight: 700; border-radius: 8px; border: 1px solid #6366F1; padding: 0 16px; } "
-            "QPushButton:hover { background-color: #4338CA; }"
-        )
         self.submit_btn.clicked.connect(self._handle_submit)
 
         btn_row.addWidget(cancel_btn, 1)
@@ -136,14 +138,13 @@ class RegisterInstructorDialog(QDialog):
         layout.addLayout(btn_row)
 
     def _toggle_pass(self):
-        if self.pass_input.echoMode() == QLineEdit.Password:
-            self.pass_input.setEchoMode(QLineEdit.Normal)
-            self.eye_btn.setText("🔒")
-        else:
-            self.pass_input.setEchoMode(QLineEdit.Password)
-            self.eye_btn.setText("👁")
+        pal = get_palette()
+        is_hidden = self.pass_input.echoMode() == QLineEdit.Password
+        self.pass_input.setEchoMode(QLineEdit.Normal if is_hidden else QLineEdit.Password)
+        self.eye_btn.setIcon(get_icon("eye_off" if is_hidden else "eye", pal["text_secondary"], 18))
 
     def _generate_password(self):
+        pal = get_palette()
         upper = secrets.choice(string.ascii_uppercase)
         lower = secrets.choice(string.ascii_lowercase)
         digit = secrets.choice(string.digits)
@@ -153,7 +154,7 @@ class RegisterInstructorDialog(QDialog):
         pw = "".join(chars)
         self.pass_input.setText(pw)
         self.pass_input.setEchoMode(QLineEdit.Normal)
-        self.eye_btn.setText("🔒")
+        self.eye_btn.setIcon(get_icon("eye_off", pal["text_secondary"], 18))
 
     def _handle_submit(self):
         name = self.name_input.text().strip()
@@ -165,17 +166,21 @@ class RegisterInstructorDialog(QDialog):
             self.created_password = password
             self.accept()
         else:
-            self.status_lbl.setText(f"⚠️ {msg}")
+            self.status_lbl.setText(str(msg))
             self.status_lbl.show()
 
 
 class AdminStudyScreen(QWidget):
     """Research RCT, User Management, and System Trace Panel."""
 
+    TAB_ICONS = ["users", "cpu", "search"]
+
     def __init__(self, service: AppService, parent=None):
         super().__init__(parent)
         self.service = service
+        self._arm_cards: list[QFrame] = []
         self.init_ui()
+        self.apply_theme()
 
     def init_ui(self):
         main_layout = QVBoxLayout(self)
@@ -195,8 +200,11 @@ class AdminStudyScreen(QWidget):
 
         header_row.addStretch()
 
-        self.export_btn = QPushButton("📊 Export Anonymized Research CSV")
+        self.export_btn = QPushButton("Export Anonymized Research CSV")
         self.export_btn.setProperty("class", "primaryBtn")
+        self.export_btn.setIconSize(QSize(15, 15))
+        self.export_btn.setFixedHeight(38)
+        self.export_btn.setCursor(Qt.PointingHandCursor)
         self.export_btn.clicked.connect(self.handle_export)
         header_row.addWidget(self.export_btn)
 
@@ -221,9 +229,10 @@ class AdminStudyScreen(QWidget):
         rct_row.addWidget(self.card_ctrl)
         main_layout.addLayout(rct_row)
 
-        # Tabs for Admin Control: Users & Teachers, LLM Audit Traces, RAG Diagnostics
+        # Tabs: Users & Teachers, LLM Audit Traces, RAG Diagnostics
         self.tabs = QTabWidget()
         self.tabs.setObjectName("adminTabs")
+        self.tabs.setIconSize(QSize(15, 15))
         self.tabs.tabBar().setExpanding(False)
         self.tabs.setUsesScrollButtons(True)
 
@@ -234,18 +243,26 @@ class AdminStudyScreen(QWidget):
         ut_layout.setSpacing(10)
 
         ut_header = QHBoxLayout()
-        ut_header.addWidget(QLabel("<b>Faculty Provisioning & User Role Delegation:</b> (Register Teachers directly or Promote/Demote users)"))
+        ut_lbl = QLabel("<b>Faculty Provisioning & User Role Delegation:</b> (Register Teachers or Promote/Demote users)")
+        ut_lbl.setStyleSheet("border: none; background: transparent;")
+        ut_header.addWidget(ut_lbl)
         ut_header.addStretch()
 
-        self.register_teacher_btn = QPushButton("👨‍🏫 + Register New Teacher")
+        self.register_teacher_btn = QPushButton("Register New Teacher")
         self.register_teacher_btn.setProperty("class", "primaryBtn")
+        self.register_teacher_btn.setIconSize(QSize(15, 15))
+        self.register_teacher_btn.setFixedHeight(36)
+        self.register_teacher_btn.setCursor(Qt.PointingHandCursor)
         self.register_teacher_btn.clicked.connect(self.handle_open_register_teacher)
         ut_header.addWidget(self.register_teacher_btn)
 
-        refresh_users_btn = QPushButton("Refresh Users")
-        refresh_users_btn.setProperty("class", "secondaryBtn")
-        refresh_users_btn.clicked.connect(self.refresh_users_table)
-        ut_header.addWidget(refresh_users_btn)
+        self.refresh_users_btn = QPushButton("Refresh Users")
+        self.refresh_users_btn.setProperty("class", "secondaryBtn")
+        self.refresh_users_btn.setIconSize(QSize(14, 14))
+        self.refresh_users_btn.setFixedHeight(36)
+        self.refresh_users_btn.setCursor(Qt.PointingHandCursor)
+        self.refresh_users_btn.clicked.connect(self.refresh_users_table)
+        ut_header.addWidget(self.refresh_users_btn)
         ut_layout.addLayout(ut_header)
 
         self.user_table = QTableWidget()
@@ -257,11 +274,11 @@ class AdminStudyScreen(QWidget):
         self.user_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
         self.user_table.horizontalHeader().setSectionResizeMode(5, QHeaderView.ResizeToContents)
         self.user_table.verticalHeader().setDefaultAlignment(Qt.AlignCenter)
-        self.user_table.verticalHeader().setDefaultSectionSize(40)
+        self.user_table.verticalHeader().setDefaultSectionSize(42)
         self.user_table.verticalHeader().setMinimumSectionSize(36)
         ut_layout.addWidget(self.user_table)
 
-        self.tabs.addTab(user_tab, "👥 Users & Teachers")
+        self.tabs.addTab(user_tab, "Users && Teachers")
 
         # Tab 2: LLM Observability Traces
         traces_tab = QWidget()
@@ -270,13 +287,18 @@ class AdminStudyScreen(QWidget):
         tc_layout.setSpacing(10)
 
         tc_header = QHBoxLayout()
-        tc_header.addWidget(QLabel("<b>Recent LLM Observability & Leak Detection Traces:</b>"))
+        tc_lbl = QLabel("<b>Recent LLM Observability & Leak Detection Traces:</b>")
+        tc_lbl.setStyleSheet("border: none; background: transparent;")
+        tc_header.addWidget(tc_lbl)
         tc_header.addStretch()
 
-        refresh_traces_btn = QPushButton("Refresh Traces")
-        refresh_traces_btn.setProperty("class", "secondaryBtn")
-        refresh_traces_btn.clicked.connect(self.refresh_traces_table)
-        tc_header.addWidget(refresh_traces_btn)
+        self.refresh_traces_btn = QPushButton("Refresh Traces")
+        self.refresh_traces_btn.setProperty("class", "secondaryBtn")
+        self.refresh_traces_btn.setIconSize(QSize(14, 14))
+        self.refresh_traces_btn.setFixedHeight(36)
+        self.refresh_traces_btn.setCursor(Qt.PointingHandCursor)
+        self.refresh_traces_btn.clicked.connect(self.refresh_traces_table)
+        tc_header.addWidget(self.refresh_traces_btn)
         tc_layout.addLayout(tc_header)
 
         self.trace_table = QTableWidget()
@@ -290,9 +312,9 @@ class AdminStudyScreen(QWidget):
         self.trace_table.verticalHeader().setMinimumSectionSize(28)
         tc_layout.addWidget(self.trace_table)
 
-        self.tabs.addTab(traces_tab, "📊 LLM Traces")
+        self.tabs.addTab(traces_tab, "LLM Traces")
 
-        # Tab 3: Hybrid RAG Diagnostics & Benchmark (Admin / Research System Audit)
+        # Tab 3: Hybrid RAG Diagnostics & Benchmark
         tab_rag_scroll = QScrollArea()
         tab_rag_scroll.setObjectName("adminRagScrollArea")
         tab_rag_scroll.setWidgetResizable(True)
@@ -307,30 +329,34 @@ class AdminStudyScreen(QWidget):
         rag_layout.setContentsMargins(12, 12, 12, 12)
         rag_layout.setSpacing(12)
 
-        # Card 1: Index Telemetry & Benchmark Trigger
         rag_stats_card = QFrame()
         rag_stats_card.setProperty("class", "skillCardBox")
         rs_layout = QHBoxLayout(rag_stats_card)
         rs_layout.setContentsMargins(14, 10, 14, 10)
-        rs_layout.setSpacing(12)
+        rs_layout.setSpacing(10)
 
-        self.rag_stats_lbl = QLabel("🧠 Hybrid RAG Index: Loading...")
+        self.rag_icon_lbl = QLabel()
+        self.rag_icon_lbl.setFixedSize(16, 16)
+        self.rag_icon_lbl.setStyleSheet("border: none; background: transparent;")
+        rs_layout.addWidget(self.rag_icon_lbl)
+
+        self.rag_stats_lbl = QLabel("Hybrid RAG Index: Loading...")
         self.rag_stats_lbl.setWordWrap(True)
         self.rag_stats_lbl.setMinimumWidth(120)
         self.rag_stats_lbl.setStyleSheet("font-weight: 700; font-size: 12px; border: none; background: transparent;")
         rs_layout.addWidget(self.rag_stats_lbl, stretch=1)
 
-        self.rag_bench_btn = QPushButton("📊 Run Benchmark")
+        self.rag_bench_btn = QPushButton("Run Benchmark")
         self.rag_bench_btn.setProperty("class", "secondaryBtn")
+        self.rag_bench_btn.setIconSize(QSize(15, 15))
         self.rag_bench_btn.setFixedHeight(36)
-        self.rag_bench_btn.setFixedWidth(185)
+        self.rag_bench_btn.setFixedWidth(165)
         self.rag_bench_btn.setToolTip("Evaluate Hybrid RAG Hit@3, MRR, and Skill Alignment Precision across S1-S6")
         self.rag_bench_btn.setCursor(Qt.PointingHandCursor)
         self.rag_bench_btn.clicked.connect(self.handle_run_rag_benchmark)
         rs_layout.addWidget(self.rag_bench_btn)
         rag_layout.addWidget(rag_stats_card)
 
-        # Card 2: Live Hybrid Retrieval Inspector
         test_card = QFrame()
         test_card.setProperty("class", "skillCardBox")
         test_row = QHBoxLayout(test_card)
@@ -351,16 +377,16 @@ class AdminStudyScreen(QWidget):
         self.rag_test_skill.setFixedSize(90, 38)
         test_row.addWidget(self.rag_test_skill)
 
-        self.rag_search_btn = QPushButton("🔍 Search RAG")
+        self.rag_search_btn = QPushButton("Search RAG")
         self.rag_search_btn.setProperty("class", "primaryBtn")
+        self.rag_search_btn.setIconSize(QSize(15, 15))
         self.rag_search_btn.setFixedHeight(38)
-        self.rag_search_btn.setFixedWidth(155)
+        self.rag_search_btn.setFixedWidth(145)
         self.rag_search_btn.setCursor(Qt.PointingHandCursor)
         self.rag_search_btn.clicked.connect(self.handle_test_rag_retrieval)
         test_row.addWidget(self.rag_search_btn)
         rag_layout.addWidget(test_card)
 
-        # Split view: Indexed Documents Table + Retrieved Chunks / Benchmark Output
         rag_split_row = QHBoxLayout()
         rag_split_row.setSpacing(12)
 
@@ -380,14 +406,14 @@ class AdminStudyScreen(QWidget):
         self.rag_output_view = QTextEdit()
         self.rag_output_view.setReadOnly(True)
         self.rag_output_view.setMinimumHeight(210)
-        self.rag_output_view.setStyleSheet("font-size: 12px; line-height: 1.45; padding: 12px;")
+        self.rag_output_view.setStyleSheet("font-size: 12px; padding: 12px;")
         self.rag_output_view.setPlaceholderText("Click 'Search RAG' or 'Run Benchmark' to inspect BM25, Dense Cosine, and RRF scores...")
         rag_split_row.addWidget(self.rag_output_view, stretch=1)
 
         rag_layout.addLayout(rag_split_row, stretch=1)
         tab_rag_scroll.setWidget(tab_rag)
         self.refresh_rag_view()
-        self.tabs.addTab(tab_rag_scroll, "🧠 RAG Diagnostics")
+        self.tabs.addTab(tab_rag_scroll, "RAG Diagnostics")
 
         main_layout.addWidget(self.tabs, stretch=1)
 
@@ -398,8 +424,8 @@ class AdminStudyScreen(QWidget):
         cl.setSpacing(4)
 
         t_lbl = QLabel(f"<b>{title}</b>")
+        t_lbl.setStyleSheet("border: none; background: transparent;")
         c_lbl = QLabel(count_str)
-        c_lbl.setStyleSheet("font-size: 18px; font-weight: 700; color: #6366F1;")
         d_lbl = QLabel(desc)
         d_lbl.setProperty("class", "muted")
         d_lbl.setWordWrap(True)
@@ -408,7 +434,29 @@ class AdminStudyScreen(QWidget):
         cl.addWidget(c_lbl)
         cl.addWidget(d_lbl)
         card.count_label = c_lbl
+        self._arm_cards.append(card)
         return card
+
+    def apply_theme(self):
+        """Sync buttons, arm cards, tab icons, and table role colors on Light/Dark switch."""
+        pal = get_palette()
+        self.export_btn.setIcon(get_icon("download", "#FFFFFF", 15))
+        self.register_teacher_btn.setIcon(get_icon("plus", "#FFFFFF", 15))
+        self.refresh_users_btn.setIcon(get_icon("refresh", pal["text_secondary"], 14))
+        self.refresh_traces_btn.setIcon(get_icon("refresh", pal["text_secondary"], 14))
+        self.rag_icon_lbl.setPixmap(get_pixmap("cpu", pal["primary"], 16))
+        self.rag_bench_btn.setIcon(get_icon("play", pal["text_secondary"], 15))
+        self.rag_search_btn.setIcon(get_icon("search", "#FFFFFF", 15))
+
+        for card in self._arm_cards:
+            card.count_label.setStyleSheet(
+                f"font-size: 18px; font-weight: 800; color: {pal['primary']}; border: none; background: transparent;"
+            )
+
+        for idx, icon_name in enumerate(self.TAB_ICONS):
+            self.tabs.setTabIcon(idx, get_icon(icon_name, pal["text_secondary"], 15))
+
+        self.refresh_users_table()
 
     def refresh_screen(self):
         """Update RCT statistics, user list, audit traces, and RAG diagnostics."""
@@ -422,7 +470,6 @@ class AdminStudyScreen(QWidget):
             stats = self.service.get_study_analytics()
             treat_n = stats.get("treatment_users", 0)
             ctrl_n = stats.get("control_users", 0)
-
             self.card_treat.count_label.setText(f"Participants: {treat_n}")
             self.card_ctrl.count_label.setText(f"Participants: {ctrl_n}")
         except Exception as e:
@@ -430,7 +477,8 @@ class AdminStudyScreen(QWidget):
             logging.getLogger(__name__).warning("Error refreshing study analytics: %s", e)
 
     def refresh_users_table(self):
-        """Populate users table and enable role promotion/demotion."""
+        """Populate users table and enable role promotion/demotion with theme-safe contrast."""
+        pal = get_palette()
         try:
             users = self.service.get_all_users()
             self.user_table.setRowCount(len(users))
@@ -447,34 +495,43 @@ class AdminStudyScreen(QWidget):
                 self.user_table.setItem(row_idx, 2, QTableWidgetItem(email))
                 self.user_table.setItem(row_idx, 3, QTableWidgetItem(arm))
 
-                # Role display item
                 role_item = QTableWidgetItem()
                 if email == "muhammadhamadasghar@gmail.com":
                     role_item.setText("Admin (Superadmin)")
-                    role_item.setForeground(Qt.yellow)
+                    role_item.setForeground(QColor(pal["warning_text"]))
                 elif role == "instructor":
                     role_item.setText("Instructor (Faculty)")
-                    role_item.setForeground(Qt.cyan)
+                    role_item.setForeground(QColor(pal["accent_text"]))
                 else:
                     role_item.setText("Student")
-                    role_item.setForeground(Qt.lightGray)
+                    role_item.setForeground(QColor(pal["text_secondary"]))
                 self.user_table.setItem(row_idx, 4, role_item)
 
-                # Action Button
                 if email == "muhammadhamadasghar@gmail.com":
-                    lbl = QLabel("👑 Superadmin")
-                    lbl.setAlignment(Qt.AlignCenter)
-                    lbl.setStyleSheet("color: #F59E0B; font-weight: 700;")
-                    self.user_table.setCellWidget(row_idx, 5, lbl)
+                    badge = QWidget()
+                    b_lay = QHBoxLayout(badge)
+                    b_lay.setContentsMargins(6, 2, 6, 2)
+                    b_lay.setSpacing(5)
+                    b_lay.addStretch()
+                    c_ico = QLabel()
+                    c_ico.setFixedSize(14, 14)
+                    c_ico.setPixmap(get_pixmap("crown", pal["warning"], 14))
+                    c_ico.setStyleSheet("border: none; background: transparent;")
+                    lbl = QLabel("Superadmin")
+                    lbl.setStyleSheet(f"color: {pal['warning_text']}; font-weight: 700; font-size: 12px; border: none; background: transparent;")
+                    b_lay.addWidget(c_ico)
+                    b_lay.addWidget(lbl)
+                    b_lay.addStretch()
+                    self.user_table.setCellWidget(row_idx, 5, badge)
                 elif role == "instructor":
-                    btn = QPushButton("⬇️ Demote to Student")
-                    btn.setStyleSheet("background-color: #334155; color: #F87171; border-radius: 4px; padding: 4px 10px; font-weight: 600; font-size: 11px;")
+                    btn = QPushButton("Demote to Student")
+                    btn.setProperty("class", "subtleDangerBtn")
                     btn.setCursor(Qt.PointingHandCursor)
                     btn.clicked.connect(lambda _, uid=u_id, u_name=name: self.handle_role_change(uid, u_name, "student"))
                     self.user_table.setCellWidget(row_idx, 5, btn)
                 else:
-                    btn = QPushButton("⬆️ Promote to Instructor")
-                    btn.setStyleSheet("background-color: #1E3A8A; color: #60A5FA; border-radius: 4px; padding: 4px 10px; font-weight: 600; font-size: 11px;")
+                    btn = QPushButton("Promote to Instructor")
+                    btn.setProperty("class", "subtleInfoBtn")
                     btn.setCursor(Qt.PointingHandCursor)
                     btn.clicked.connect(lambda _, uid=u_id, u_name=name: self.handle_role_change(uid, u_name, "instructor"))
                     self.user_table.setCellWidget(row_idx, 5, btn)
@@ -484,47 +541,20 @@ class AdminStudyScreen(QWidget):
             logging.getLogger(__name__).warning("Error refreshing users table: %s", e)
 
     def handle_role_change(self, user_id: int, user_name: str, new_role: str):
-        msgBox = QMessageBox(self)
-        msgBox.setWindowTitle("Confirm Role Change")
-        msgBox.setText(f"Are you sure you want to change the role of '{user_name}' to {new_role.upper()}?")
-        msgBox.setIcon(QMessageBox.Question)
-        
-        # High-Contrast Executive Buttons
-        yes_btn = msgBox.addButton("Yes", QMessageBox.YesRole)
-        no_btn = msgBox.addButton("No", QMessageBox.NoRole)
-        
-        dark = is_dark_theme()
-        yes_btn.setStyleSheet(
-            "QPushButton {"
-            "   background-color: #4F46E5; color: #FFFFFF; font-weight: 800; font-size: 13px; "
-            "   border-radius: 6px; border: 1.5px solid #818CF8; min-width: 80px; min-height: 28px; padding: 4px 16px;"
-            "}"
-            "QPushButton:hover { background-color: #4338CA; border-color: #A5B4FC; }"
-            "QPushButton:pressed { background-color: #3730A3; }"
-        )
-        if dark:
-            no_btn.setStyleSheet(
-                "QPushButton {"
-                "   background-color: #1E293B; color: #F8FAFC; font-weight: 700; font-size: 13px; "
-                "   border-radius: 6px; border: 1.5px solid #475569; min-width: 80px; min-height: 28px; padding: 4px 16px;"
-                "}"
-                "QPushButton:hover { background-color: #334155; color: #FFFFFF; }"
-                "QPushButton:pressed { background-color: #0F172A; }"
-            )
-        else:
-            no_btn.setStyleSheet(
-                "QPushButton {"
-                "   background-color: #F1F5F9; color: #0F172A; font-weight: 700; font-size: 13px; "
-                "   border-radius: 6px; border: 1.5px solid #CBD5E1; min-width: 80px; min-height: 28px; padding: 4px 16px;"
-                "}"
-                "QPushButton:hover { background-color: #E2E8F0; color: #0F172A; border-color: #94A3B8; }"
-                "QPushButton:pressed { background-color: #CBD5E1; }"
-            )
+        msg_box = QMessageBox(self)
+        msg_box.setWindowTitle("Confirm Role Change")
+        msg_box.setText(f"Are you sure you want to change the role of '{user_name}' to {new_role.upper()}?")
+        msg_box.setIcon(QMessageBox.Question)
+
+        yes_btn = msg_box.addButton("Yes", QMessageBox.YesRole)
+        yes_btn.setProperty("class", "primaryBtn")
+        no_btn = msg_box.addButton("No", QMessageBox.NoRole)
+        no_btn.setProperty("class", "secondaryBtn")
         yes_btn.setCursor(Qt.PointingHandCursor)
         no_btn.setCursor(Qt.PointingHandCursor)
-        
-        msgBox.exec()
-        if msgBox.clickedButton() == yes_btn:
+
+        msg_box.exec()
+        if msg_box.clickedButton() == yes_btn:
             ok, msg = self.service.update_user_role(user_id, new_role)
             if ok:
                 QMessageBox.information(self, "Success", msg)
@@ -533,7 +563,6 @@ class AdminStudyScreen(QWidget):
                 QMessageBox.warning(self, "Error", msg)
 
     def handle_open_register_teacher(self):
-        """Open Admin modal to register an Instructor account directly without public signup."""
         dlg = RegisterInstructorDialog(self.service, parent=self)
         if dlg.exec() == QDialog.Accepted:
             self.refresh_users_table()
@@ -586,7 +615,7 @@ class AdminStudyScreen(QWidget):
         try:
             stats = self.service.get_rag_stats()
             self.rag_stats_lbl.setText(
-                f"🧠 {stats.get('retriever_mode', 'Hybrid RAG')}  •  "
+                f"{stats.get('retriever_mode', 'Hybrid RAG')}  •  "
                 f"Docs: {stats.get('total_documents', 0)}  •  "
                 f"Chunks: {stats.get('total_chunks', 0)}  •  "
                 f"Vector Dim: {stats.get('vector_dimension', 0)}"
@@ -610,7 +639,7 @@ class AdminStudyScreen(QWidget):
         skill = self.rag_test_skill.currentText()
         res = self.service.retrieve_rag_context(query=query, skill_code=skill, top_k=5)
         md_lines = [
-            f"### 🔍 Hybrid RAG Retrieval Results (`{skill}`)",
+            f"### Hybrid RAG Retrieval Results (`{skill}`)",
             f"**Expanded Query:** `{res.expanded_query}`",
             f"**Metrics:** Vector Dim = `{res.metrics.get('vector_dim')}` | "
             f"Indexed = `{res.metrics.get('total_indexed_chunks')}` | "
@@ -629,16 +658,16 @@ class AdminStudyScreen(QWidget):
         """Evaluate RAG Hit@3, MRR, and Skill Precision across S1-S6."""
         report = self.service.evaluate_rag_benchmark(top_k=3)
         md_lines = [
-            "### 📊 Hybrid RAG Benchmark Evaluation (S1–S6)",
+            "### Hybrid RAG Benchmark Evaluation (S1–S6)",
             f"- **Queries Tested:** `{report.get('total_queries')}` (English + Roman Urdu)",
             f"- **Hit Rate @ 3:** **`{report.get('hit_rate_at_k')}%`**",
             f"- **Mean Reciprocal Rank (MRR):** **`{report.get('mrr')}`**",
             f"- **Top-1 Skill Alignment Precision:** **`{report.get('top1_skill_precision')}%`**\n---",
         ]
         for item in report.get("details", []):
-            badge = "✅" if item.get("hit") else "❌"
+            badge = "[PASS]" if item.get("hit") else "[MISS]"
             md_lines.append(
-                f"- {badge} **[{item.get('expected_skill')}]** `{item.get('query')}` → "
+                f"- **{badge}** **[{item.get('expected_skill')}]** `{item.get('query')}` -> "
                 f"Rank: `{item.get('rank')}` (`{item.get('top_source')}`)"
             )
         self.rag_output_view.setMarkdown("\n".join(md_lines))
